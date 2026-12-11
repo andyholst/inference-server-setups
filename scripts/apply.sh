@@ -2,8 +2,8 @@
 # Copy this repository's setup files into place, with timestamped backups.
 #
 #   ./scripts/apply.sh --dry-run          show what would change, change nothing
-#   ./scripts/apply.sh                    copy the Strata launch preset + model run config
-#   ./scripts/apply.sh --hermes           also add the 128k model alias to the Hermes profiles below
+#   ./scripts/apply.sh                    copy the Strata launch presets + model run config
+#   ./scripts/apply.sh --hermes           also add the model aliases to the Hermes profiles below
 #
 # Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
 set -eu
@@ -22,7 +22,7 @@ for arg in "$@"; do
   esac
 done
 
-PRESET=gsq-rco-iq3_s-128k-hermes-tuned.json
+PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json"
 CONFIG=strata-qwen4-35b-a3b-gsq-rco-iq3_s.json
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
@@ -39,35 +39,48 @@ copy() {   # copy <source> <target-dir>
   [ "$DRY" = 1 ] || cp -p "$src" "$dir/"
 }
 
-copy "$ROOT/strata/launch-presets/$PRESET" "$PRESET_DIR"
+for p in $PRESETS; do
+  copy "$ROOT/strata/launch-presets/$p" "$PRESET_DIR"
+done
 copy "$ROOT/strata/model-configs/$CONFIG" "$CONFIG_DIR"
+
+# one alias per preset: its name, the model id and the context that preset starts the server with
+add_alias() {   # add_alias <profile flag or ""> <alias> <context>
+  flag=$1; alias=$2; ctx=$3
+  K=model.aliases.$alias
+  if [ "$DRY" = 1 ]; then
+    echo "hermes $flag config set $K.* (model, provider, base_url, key_env, context_window $ctx)"
+    return
+  fi
+  # shellcheck disable=SC2086
+  hermes $flag config set "$K.model"          qwen4-35b-a3b-gsq-rco-iq3_s --force >/dev/null
+  hermes $flag config set "$K.provider"       custom                        --force >/dev/null
+  hermes $flag config set "$K.base_url"       http://127.0.0.1:8080/v1      --force >/dev/null
+  hermes $flag config set "$K.key_env"        STRATA_API_KEY                --force >/dev/null
+  hermes $flag config set "$K.context_window" "$ctx"                        --force >/dev/null
+  echo "hermes ${flag:-default}: $K -> $ctx"
+}
 
 if [ "$HERMES" = 1 ]; then
   if ! command -v hermes >/dev/null 2>&1; then
-    echo "hermes not on PATH: skipping the model alias" >&2
+    echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
-  K=model.aliases.strata-qwen4-iq3-s-128k
+  add_alias "" strata-qwen4-iq3-s-128k 131072
+  add_alias "" strata-qwen4-iq3-s-256k 262144
   for p in $PROFILES; do
-    if [ "$DRY" = 1 ]; then
-      echo "hermes -p $p config set $K.* (model, provider, base_url, key_env, context_window 131072)"
-      continue
-    fi
-    hermes -p "$p" config set "$K.model"          qwen4-35b-a3b-gsq-rco-iq3_s --force >/dev/null
-    hermes -p "$p" config set "$K.provider"       custom                        --force >/dev/null
-    hermes -p "$p" config set "$K.base_url"       http://127.0.0.1:8080/v1      --force >/dev/null
-    hermes -p "$p" config set "$K.key_env"        STRATA_API_KEY                --force >/dev/null
-    hermes -p "$p" config set "$K.context_window" 131072                        --force >/dev/null
-    echo "hermes: $p -> $K"
+    add_alias "-p $p" strata-qwen4-iq3-s-128k 131072
+    add_alias "-p $p" strata-qwen4-iq3-s-256k 262144
   done
 fi
 
 cat <<'NEXT'
 
 Next:
-  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
+  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K preset
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
 
 The model run config supplies the anti-repetition sampling, so it applies to every client
-that starts the model from the installed config (including Hermes).
+that starts the model from the installed config (including Hermes). An alias's context_window
+must match the preset the server runs with: 131072 for 128K, 262144 for 256K.
 NEXT

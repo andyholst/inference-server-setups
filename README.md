@@ -9,7 +9,12 @@ Every setup here is the artifact that was actually running, copied verbatim — 
 
 | Setup | Model | Context | Engine | Measured decode |
 |---|---|---|---|---|
-| [`strata/qwen4-35b-a3b-iq3_s-128k`](strata/) | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA | 118.5 → 144.0 tok/s |
+| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA | 118.5 → 144.0 tok/s |
+| `qwen4-35b-a3b-iq3_s-256k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 262144 | Strata control 0.1.78, CUDA | 149.2 tok/s (median of 5) |
+
+Both contexts share one model run config: the anti-repetition sampling and the loop guards are per model, not per
+context. The context lives in the launch preset (`--max-context`), so the 256K setup is the same install config
+plus a preset that asks for 262144.
 
 Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
@@ -18,13 +23,19 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 ```
 strata/
   launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the preset you launch (spec 3, andy's flags)
+  launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json     the same at 262144 context
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
+  model-presets/strata-qwen4-iq3-s-256k.yaml              the same for the 256K preset
 scripts/
   apply.sh                                                copies the files into place, with backups
 ```
+
+There is no 256K tuning-preset record on purpose: the sweep measured at 131072, and `--spec 3` is carried into
+the 256K preset as a launch flag rather than copied into a tuning record that would claim a measurement never
+taken at that context.
 
 ## What was tuned, and why
 
@@ -48,6 +59,10 @@ unchanged. Re-measured here on the same prompt, three greedy runs each:
 | `--spec 3` (re-check after restart) | 110.1, 147.6, 149.7 | 135.8 |
 
 The first request after a start is always cold, which is most of the spread.
+
+The 256K preset carries the same `--spec 3` and the same flags; measured on the same prompt, five greedy runs:
+154.0, 149.9, 149.2, 147.6, 146.9 tok/s (median 149.2). Starting it costs about 30 GiB of RAM for the larger KV
+(`--kv-resident 64768` keeps that many cells in VRAM, the rest is pinned host memory).
 
 ## Anti-repetition sampling
 
@@ -79,16 +94,17 @@ repeats one token 256 times in a row. `reasoning_loop_recovery` detects repeated
 
 ```sh
 ./scripts/apply.sh --dry-run     # show what would change
-./scripts/apply.sh               # copy presets/configs into place (timestamped backups)
-./scripts/apply.sh --hermes      # also add the 128k model alias to the Hermes profiles listed
+./scripts/apply.sh               # copy both presets + the model config into place (timestamped backups)
+./scripts/apply.sh --hermes      # also add the model aliases to the Hermes profiles listed
 ```
 
 Manual equivalent:
 
 ```sh
 cp strata/launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json  ~/.config/strata/launch-presets/
+cp strata/launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json  ~/.config/strata/launch-presets/
 cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json ~/.local/share/strata/install/
-strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
+strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui   # or the 256K one
 ```
 
 ## Using it from Hermes
@@ -102,11 +118,19 @@ strata-qwen4-iq3-s-128k:
   provider: custom
   base_url: http://127.0.0.1:8080/v1
   key_env: STRATA_API_KEY
-  context_window: 131072
+  context_window: 131072      # the 128K preset
+
+strata-qwen4-iq3-s-256k:
+  model: qwen4-35b-a3b-gsq-rco-iq3_s
+  provider: custom
+  base_url: http://127.0.0.1:8080/v1
+  key_env: STRATA_API_KEY
+  context_window: 262144      # the 256K preset
 ```
 
-`context_window` matters: the server reports `max_model_len 131072`, so an alias claiming 262144 would let a
-conversation run past what the engine can hold.
+`context_window` must match the preset the server was started with (`/v1/models` → `max_model_len`): 131072 for
+the 128K preset, 262144 for the 256K one. An alias claiming more than the running engine holds lets a conversation
+run past the window, the oldest turns are dropped, and the model starts looping — one of the documented causes.
 
 Add it to a profile with:
 
