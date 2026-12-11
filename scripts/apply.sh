@@ -23,7 +23,7 @@ for arg in "$@"; do
 done
 
 PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json gsq-rco-iq2_s-128k.json gsq-rco-iq2_s-256k.json"
-CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json"
+CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
 

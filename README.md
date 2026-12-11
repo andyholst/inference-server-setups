@@ -36,6 +36,7 @@ strata/
   launch-presets/gsq-rco-iq2_s-256k.json                  the same at 262144, stored as "GSQ-RCO-IQ2_S 256K" (serving now)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards, --max-context 262144 as last written)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (sampling + loop guards since the 2026-12-11 loop; MTP drafter on; --max-context 262144 as last written)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop guards since 2026-12-11; MTP drafter on)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
@@ -196,6 +197,13 @@ The block above was copied into the IQ2_S installed config, the live launch json
 2026-12-11 (`.bak-20261211-222649` backups beside each), and the 22:45 launch of the 256K preset loaded it — the
 startup line and `/props` both report it (see "Currently serving" → "Sampling"). It is the same block at both IQ2_S
 contexts because it lives on the model, not on the preset.
+
+All three Qwen4-35B-A3B installs on this host now carry it, at every context each is launched with:
+`qwen4-35b-a3b-gsq-rco-iq2_s`, `qwen4-35b-a3b-gsq-rco-iq3_s` and `qwen4-35b-a3b-gsq-rco-iq3_xxs` (the
+131072 IQ3_XXS install, thinking high and MTP on, was the last one without a block — added the same evening,
+`.bak-20261211-225619` beside it; it applies the next time that model is launched). A model install that has
+`thinking: on` and no `sampling` block is exactly the repeating setup: it inherits the card defaults, which give
+thinking mode no penalty at all.
 
 ## Applying
 
