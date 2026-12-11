@@ -8,7 +8,9 @@
 # repetition loop), so requests that name no sampling get that block instead of the card defaults
 # (see README.md, "Currently serving").
 #
-# context_window matches what the server reports (/v1/models -> max_model_len 131072).
+# context_window matches what the server reports for the 128K preset (/v1/models -> max_model_len
+# 131072). The same model also has a 256K preset -- strata-qwen4-iq2-s-256k.yaml -- and the engine
+# holds whatever context it was started with, so use the alias that matches the running preset.
 
 model:
   aliases:

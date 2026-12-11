@@ -22,7 +22,7 @@ for arg in "$@"; do
   esac
 done
 
-PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json gsq-rco-iq2_s-128k.json"
+PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json gsq-rco-iq2_s-128k.json gsq-rco-iq2_s-256k.json"
 CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
@@ -31,12 +31,13 @@ copy() {   # copy <source> <target-dir>
   src=$1; dir=$2
   if [ ! -f "$src" ]; then echo "missing: $src" >&2; exit 1; fi
   mkdir -p "$dir"
+  if [ "$DRY" = 1 ]; then echo "would write: $src -> $dir/"; return; fi
   if [ -f "$dir/$(basename "$src")" ]; then
     echo "backup: $dir/$(basename "$src").bak-$STAMP"
-    [ "$DRY" = 1 ] || cp -p "$dir/$(basename "$src")" "$dir/$(basename "$src").bak-$STAMP"
+    cp -p "$dir/$(basename "$src")" "$dir/$(basename "$src").bak-$STAMP"
   fi
   echo "install: $src -> $dir/"
-  [ "$DRY" = 1 ] || cp -p "$src" "$dir/"
+  cp -p "$src" "$dir/"
 }
 
 for p in $PRESETS; do
@@ -71,10 +72,15 @@ if [ "$HERMES" = 1 ]; then
   add_alias "" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
   add_alias "" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
   add_alias "" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
+  add_alias "" strata-qwen4-iq2-s-256k qwen4-35b-a3b-gsq-rco-iq2_s 262144
+  # the short alias follows the IQ2_S preset that is serving now (the 256K one in this record)
+  add_alias "" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
   for p in $PROFILES; do
     add_alias "-p $p" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
     add_alias "-p $p" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
     add_alias "-p $p" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
+    add_alias "-p $p" strata-qwen4-iq2-s-256k qwen4-35b-a3b-gsq-rco-iq2_s 262144
+    add_alias "-p $p" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
   done
 fi
 
@@ -82,10 +88,13 @@ cat <<'NEXT'
 
 Next:
   strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K one
-  strata launch --preset "GSQ-RCO-IQ2_S 128K (2)" --no-tui             # the IQ2_S + MTP setup
+  strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
+  strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
+  curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 
-The IQ3_S and IQ2_S model run configs both carry the anti-repetition sampling block, so it applies to every client
-that starts the model from the installed config (including Hermes). An alias's context_window
-must match the preset the server runs with: 131072 for 128K or IQ2_S, 262144 for 256K.
+The Qwen4 model run configs carry the anti-repetition sampling block, so it applies to every client that starts the
+model from the installed config (including Hermes) and at every context the model is launched with. An alias's
+context_window must match the preset the server runs with: 131072 for 128K, 262144 for 256K -- a 256K launch also
+writes 262144 into the installed config's --max-context.
 NEXT

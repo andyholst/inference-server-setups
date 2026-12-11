@@ -12,15 +12,17 @@ Every setup here is the artifact that was actually running, copied verbatim — 
 | `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA | 118.5 → 144.0 tok/s |
 | `qwen4-35b-a3b-iq3_s-256k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 262144 | Strata control 0.1.78, CUDA | 149.2 tok/s (median of 5) |
 | `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter | 295.6 tok/s (median of 4×256 greedy) |
+| `qwen4-35b-a3b-iq2_s-256k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 262144 | Strata control 0.1.78, CUDA, MTP drafter | not measured at 262144 (see "Currently serving") |
 
-The first two rows are the tuned IQ3_S installs. The third is **the setup this host is running now**, and the one to
-pick: on this hardware (RTX 4090 Laptop 16 GiB, 62 GiB RAM) and for long agentic sessions it is the fastest measured
-here by a wide margin, and the interactive Hermes sessions run against it. It is a separate install — smaller quant,
-no tuning sweep, MTP drafter on — so its run config looks different from the IQ3_S one. See "Currently serving" below.
+The first two rows are the tuned IQ3_S installs. The third is the IQ2_S install at 128K, the fastest measured here.
+The fourth is **the setup this host is running now**: the same IQ2_S install and the same run config, started from the
+256K preset — nothing about the model, the quant, the MTP drafter or the sampling block changes between the two IQ2_S
+rows, only `--max-context` (262144 instead of 131072) and the KV/buffer sizes that follow from it. For long agentic
+sessions it is the setup to pick here; the interactive Hermes sessions run against it. See "Currently serving" below.
 
-Both IQ3_S contexts share one model run config: the anti-repetition sampling and the loop guards are per model, not per
-context. The context lives in the launch preset (`--max-context`), so the 256K setup is the same install config
-plus a preset that asks for 262144.
+The anti-repetition sampling and the loop guards are per model, not per context, and both IQ2_S presets load the same
+block. The context is written into the installed run config by the launcher (`args` → `--max-context`), so whichever
+preset started the engine last is the context the config records, and an alias's `context_window` must match it.
 
 Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
@@ -30,14 +32,16 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 strata/
   launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the preset you launch (spec 3, andy's flags)
   launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json     the same at 262144 context
-  launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset, copied verbatim from the run of 2026-12-11
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (sampling + loop guards since the 2026-12-11 loop; MTP drafter on)
+  launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset at 131072, stored as "GSQ-RCO-IQ2_S 128K"
+  launch-presets/gsq-rco-iq2_s-256k.json                  the same at 262144, stored as "GSQ-RCO-IQ2_S 256K" (serving now)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards, --max-context 262144 as last written)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (sampling + loop guards since the 2026-12-11 loop; MTP drafter on; --max-context 262144 as last written)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
   model-presets/strata-qwen4-iq3-s-256k.yaml              the same for the 256K preset
-  model-presets/strata-qwen4-iq2-s-128k.yaml              the same for the IQ2_S setup
+  model-presets/strata-qwen4-iq2-s-128k.yaml              the same for the IQ2_S 128K preset
+  model-presets/strata-qwen4-iq2-s-256k.yaml              the same for the IQ2_S 256K preset (the one serving now)
 scripts/
   apply.sh                                                copies the files into place, with backups
 ```
@@ -73,13 +77,15 @@ The 256K preset carries the same `--spec 3` and the same flags; measured on the 
 154.0, 149.9, 149.2, 147.6, 146.9 tok/s (median 149.2). Starting it costs about 30 GiB of RAM for the larger KV
 (`--kv-resident 64768` keeps that many cells in VRAM, the rest is pinned host memory).
 
-## Currently serving: Qwen4-35B-A3B IQ2_S with the MTP drafter
+## Currently serving: Qwen4-35B-A3B IQ2_S at 256K, with the MTP drafter
 
-This is the setup on this host as of 2026-12-11 and the recommended one for this hardware and for long agentic work
-(Strata control 0.1.78, engine 0.1.77-cuda13, sm_89): the `qwen4-35b-a3b-gsq-rco-iq2_s` pack at 131072 context on
-port 8080, MTP drafter on. `/v1/models` reports `max_model_len: 131072`; `/health` reports `loaded: true`.
+This is the setup on this host as of 2026-12-11 22:45 and the recommended one for this hardware and for long agentic
+work (Strata control 0.1.78, engine 0.1.77-cuda13, sm_89): the `qwen4-35b-a3b-gsq-rco-iq2_s` pack at **262144**
+context on port 8080, MTP drafter on, and the same anti-repetition sampling block as the 128K preset. `/health`
+reports `max_context: 262144` and `loaded: true`; `/v1/models` reports `max_model_len: 262144`; `/props` reports
+`n_ctx: 262144` with the config's sampling parameters as the server defaults (see "Sampling").
 
-The engine argv, verbatim from `~/.local/state/strata/launch/gsq-rco-iq2_s-128k-2.engine.log` (wrapped here, one
+The engine argv, verbatim from `~/.local/state/strata/launch/gsq-rco-iq2_s-256k.engine.log` (wrapped here, one
 line on disk):
 
 ```
@@ -89,51 +95,73 @@ line on disk):
   --native-dense-gguf /home/asimov/models/models/qwen4-35b-a3b/trunk40-GSQ-RCO-IQ2_S.gguf \
   --ple-gguf /home/asimov/models/models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf \
   --expert-profile /home/asimov/models/models/qwen4-35b-a3b/expert-profile-40x256.bin \
-  --expert-cache auto --prefill 4096 --vram-reserve-mib 512 --kv int8 --max-context 131072 \
+  --expert-cache auto --prefill 4096 --vram-reserve-mib 512 --kv int8 --max-context 262144 \
   --kv-resident 32768 --conversation-cache-mib 13056 \
   --mtp /home/asimov/models/models/qwen4-35b-a3b/mtp-rt-blk40 --spec 3 --spec-min-p 0.5
 ```
 
+It is the 128K setup above with `--max-context 262144`. Nothing else in the IQ2_S run config differs: same quant,
+same MTP drafter, same sampling block, same `--kv-resident 32768`, same conversation cache.
+
 ### Where the flags come from
 
-- The launch preset (`strata/launch-presets/gsq-rco-iq2_s-128k.json`, stored as `GSQ-RCO-IQ2_S 128K (2)`) is what the
-  person launched: IQ2_S pack, 131072 context, port 8080, `tune: skip`.
-- `strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json` is the installed config. Its `args` still end in
-  `--spec 2` — the plain GGUF start.
-- The `qwen4_mtp` + `qwen4_mtp_mode: auto` + `qwen4_mtp_spec: 3` block turns the drafter on. `serve/qwen4_kind.py`
-  then strips `--spec`/`--spec-min-p` for a GGUF build and re-adds `--spec 3 --spec-min-p 0.5` from `qwen4_mtp_spec`,
-  so the engine runs `--spec 3` and not the `--spec 2` written in `args`. Editing `--spec` in `args` does nothing
-  while MTP is on.
+- The launch preset (`strata/launch-presets/gsq-rco-iq2_s-256k.json`, stored as `GSQ-RCO-IQ2_S 256K`, created
+  22:45:30) is what the person launched: IQ2_S pack, 262144 context, port 8080, `tune: skip`.
+- `strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json` is the installed config, and the launcher now
+  records the context it was launched with: both `args` and `args_written` carry `--max-context 262144`. The context
+  is therefore not a preset-only value — a 256K launch leaves the installed config claiming 262144, and a later 128K
+  launch rewrites it to 131072.
+- Its `args` still end in `--spec 2` — the plain GGUF start. The `qwen4_mtp` + `qwen4_mtp_mode: auto` +
+  `qwen4_mtp_spec: 3` block turns the drafter on, and `serve/qwen4_kind.py` strips `--spec`/`--spec-min-p` for a
+  GGUF build and re-adds `--spec 3 --spec-min-p 0.5` from `qwen4_mtp_spec`, so the engine runs `--spec 3` and not
+  the `--spec 2` written in `args`. Editing `--spec` in `args` does nothing while MTP is on.
 - `--conversation-cache-mib 13056` is not in the config either: `strata_control/conversation_cache_size.py` raises
   the engine's 8 GiB auto cap to 40 % of the free RAM above the floor (capped at 25 % of RAM and 128 GiB) on a PC
-  with the RAM. 13056 MiB is what this 62 GiB host got.
+  with the RAM. 13056 MiB is what this 62 GiB host got. The engine also opened an SSD spill tier under
+  `~/models/conversation-spill/` with up to 32768 MiB.
 
 ### What it costs (startup log)
 
 - PLE table 20.3 GiB from the `--ple-gguf` file, in mapped host memory (`--ple-io ram` chosen by the residency
   policy; not locked because `RLIMIT_MEMLOCK` is 0 — `ulimit -l unlimited` is measured up to 6 % faster decode).
-- KV streaming: 32768 of 131072 cells per QSA layer in VRAM, 1.29 GiB pinned host RAM.
-- MTP draft layer 542 MiB VRAM; expert arena ≈ 9 GiB host RAM with AVX-2 CPU expert kernels; PCIe probe 2.0 GB/s
-  → `pcie_frac 0.05`; 16 Ada exact speed switches on by default (`STRATA_SM89_PERF=0` turns them off).
+- KV streaming: 32768 of 262144 cells per QSA layer in VRAM, the K/V in 2.58 GiB of pinned host RAM. At 256K that
+  resident share is 12.5 % of the context (the same `--kv-resident 32768` is 25 % of 131072), so long sessions
+  stream most of the KV — the log shows 94.92 % of 3,656,100 block reads hitting VRAM with 747.9 MiB read from RAM
+  in one long run. The IQ3_S 256K preset uses `--kv-resident 64768` for exactly this reason; the IQ2_S preset was
+  not re-tuned for 262144.
+- MTP draft layer 542 MiB VRAM; expert arena ≈ 9 GiB host RAM with AVX-2 CPU expert kernels; PCIe probe 1.8 GB/s
+  → `pcie_frac 0.05`, raised to a 0.10 PCIe share for 15 pool workers at serve time; 16 Ada exact speed switches on
+  by default (`STRATA_SM89_PERF=0` turns them off).
 
 ### Measured
 
-- Decode, 4 × 256 greedy tokens (temperature 0, thinking on): 250.7 / 286.0 / 296.7 / 295.6 tok/s, median 295.6.
-  A 256-token run right after start read 224.3 tok/s.
-- Prefill: 3406 tokens in 14.85 s ≈ 229 tok/s, taken while a second client was mid-generation — treat it as
-  contended, not a prefill record.
-- The server runs `--parallel 1`, so two clients serialize: a 512-token request submitted while the other Hermes
-  session was generating took 42–99 s wall for the same 512 tokens. That is queueing, not the model.
+- No clean 256K decode measurement was taken: the engine has been serving interactive sessions since it started.
+  What the live log shows (contended — other clients were generating), for scale only: replies of 257 tokens at
+  222.5 tok/s, 513 tokens at 168.1 tok/s and 1118 tokens at 177.0 tok/s; a 262-token run during prefill read
+  224.3 tok/s on the 128K preset, so treat all of these as under-load figures, not the preset's ceiling.
+- Prefill at this context is real: 56,986 tokens read in 19 s (≈3,000 tok/s) and 89,596 in 31 s (≈2,900 tok/s) from
+  a cold cache; a 130,232-token prompt read in 2 s off the conversation cache.
+- The server runs `--parallel 1`, so two clients serialize: a 128-token greedy probe submitted while another client
+  was prefilling a 17k prompt took 90 s wall. That is queueing, not the model — the same tokens come back in
+  seconds on an idle server.
 
 ### Sampling
 
-As of the 2026-12-11 repetition loop, this installed config carries the same `sampling` block and loop guards as
-the IQ3_S one (temperature 0.7 / top_p 0.8 / top_k 20 / min_p 0, presence_penalty 1.5, repetition_penalty 1.1,
-penalty_last_n 256, repeat_stop_tokens 256, reasoning_loop_recovery recover). Before that it had none: requests
-naming no sampling fell through to the server's Qwen4 card defaults (`serve/server_parts/http_api.py`,
-`MODEL_CARD_SAMPLING["qwen4exp_q4_lite"]`) — thinking `temperature 1.0 / top_p 0.95 / top_k 20` with NO penalty,
-non-thinking `temperature 0.7 / top_p 0.8 / top_k 20 / presence_penalty 1.5`. An explicit `temperature: 0` stays
-greedy. A restart of the launch preset picks the block up.
+The installed config carries the IQ3_S `sampling` block and loop guards (temperature 0.7 / top_p 0.8 / top_k 20 /
+min_p 0, presence_penalty 1.5, repetition_penalty 1.1, penalty_last_n 256, repeat_stop_tokens 256,
+reasoning_loop_recovery recover). It applied to the live 256K server at startup, from two independent reads:
+
+- `~/.local/state/strata/runtime/launch-gsq-rco-iq2_s-256k.server.log`:
+  `[strata] sampling defaults from the config: temperature=0.7, top_p=0.8, top_k=20, min_p=0.0, presence_penalty=1.5, repetition_penalty=1.1, penalty_last_n=256`.
+- `GET /props` on the running server:
+  `{"default_generation_settings": {"n_ctx": 262144, "params": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5, "repeat_penalty": 1.1, "repeat_last_n": 256, "n_predict": -1}}}`.
+
+The block is per model, so the 128K and 256K presets load the same one; started before 2026-12-11 22:26 it had
+none, and requests naming no sampling fell through to the server's Qwen4 card defaults
+(`serve/server_parts/http_api.py`, `MODEL_CARD_SAMPLING["qwen4exp_q4_lite"]`) — thinking
+`temperature 1.0 / top_p 0.95 / top_k 20` with NO penalty, non-thinking `temperature 0.7 / top_p 0.8 / top_k 20 /
+presence_penalty 1.5`. An explicit `temperature: 0` stays greedy. A restart of a launch preset picks the block up;
+the 22:45 launch did.
 
 ## Anti-repetition sampling
 
@@ -165,7 +193,9 @@ The IQ2_S config in "Currently serving" ran long interactive sessions on the car
 2026-12-11 it entered repetition mode in long agentic sessions (engine log: 29k–35k-token runaway generations from
 fresh prompts and 18k–26k-token generations over 60k–120k reused contexts, MTP/suffix draft acceptance 80–93 %).
 The block above was copied into the IQ2_S installed config, the live launch json and this repo's record on
-2026-12-11 (`.bak-20261211-222649` backups beside each).
+2026-12-11 (`.bak-20261211-222649` backups beside each), and the 22:45 launch of the 256K preset loaded it — the
+startup line and `/props` both report it (see "Currently serving" → "Sampling"). It is the same block at both IQ2_S
+contexts because it lives on the model, not on the preset.
 
 ## Applying
 
@@ -181,17 +211,19 @@ Manual equivalent:
 cp strata/launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json  ~/.config/strata/launch-presets/
 cp strata/launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json  ~/.config/strata/launch-presets/
 cp strata/launch-presets/gsq-rco-iq2_s-128k.json               ~/.config/strata/launch-presets/
+cp strata/launch-presets/gsq-rco-iq2_s-256k.json               ~/.config/strata/launch-presets/
 cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json ~/.local/share/strata/install/
 cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json ~/.local/share/strata/install/
 strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui   # or the 256K one
-strata launch --preset "GSQ-RCO-IQ2_S 128K (2)" --no-tui            # the IQ2_S + MTP setup
+strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
+strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)
 ```
 
 ## Using it from Hermes
 
 The alias only names the endpoint — Hermes has no config key for sampling on a custom provider, so the
-sampling stays server-side: the IQ3_S config's anti-repetition block, or the Qwen4 card defaults when the
-IQ2_S config (which has none) is the one loaded.
+sampling stays server-side: both Qwen4 run configs (IQ3_S and IQ2_S) carry the anti-repetition block above, and
+only a server started from a config without one falls back to the Qwen4 card defaults.
 
 ```yaml
 strata-qwen4-iq3-s-128k:
@@ -208,21 +240,29 @@ strata-qwen4-iq3-s-256k:
   key_env: STRATA_API_KEY
   context_window: 262144      # the 256K preset
 
-strata-qwen4-iq2-s-128k:      # the IQ2_S + MTP setup that is serving today
+strata-qwen4-iq2-s-128k:      # the IQ2_S + MTP setup at the 128K preset
   model: qwen4-35b-a3b-gsq-rco-iq2_s
   provider: custom
   base_url: http://127.0.0.1:8080/v1
   key_env: STRATA_API_KEY
-  context_window: 131072      # the IQ2_S preset's --max-context
+  context_window: 131072      # the 128K preset's --max-context
+
+strata-qwen4-iq2-s-256k:      # the IQ2_S + MTP setup serving today
+  model: qwen4-35b-a3b-gsq-rco-iq2_s
+  provider: custom
+  base_url: http://127.0.0.1:8080/v1
+  key_env: STRATA_API_KEY
+  context_window: 262144      # the 256K preset's --max-context
 ```
 
-The `strata-qwen4-iq2-s` alias the profiles default to was corrected to `context_window: 131072` on 2026-12-11 —
-it had claimed 262144, more than the running IQ2_S server serves. On another machine, or after restoring an old
-config, make it match the preset:
+The `strata-qwen4-iq2-s` alias the profiles default to tracks the preset serving now: it was corrected to
+`context_window: 131072` on 2026-12-11 morning (the 128K preset was running, it had claimed 262144), and corrected
+again to 262144 the same evening once the 256K preset was the one serving. On another machine, or after restoring
+an old config, make it match `/v1/models` → `max_model_len`:
 
 ```sh
 for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm; do
-  hermes ${p:+-p $p} config set model.aliases.strata-qwen4-iq2-s.context_window 131072 --force
+  hermes ${p:+-p $p} config set model.aliases.strata-qwen4-iq2-s.context_window 262144 --force
 done
 ```
 

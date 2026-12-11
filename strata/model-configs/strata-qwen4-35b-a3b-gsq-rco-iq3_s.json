@@ -22,7 +22,7 @@
   "--spec",
   "2",
   "--max-context",
-  "131072",
+  "262144",
   "--kv-resident",
   "32768"
  ],
@@ -46,6 +46,17 @@
  "gpu": 0,
  "gpus_asked": true,
  "shape_title": "Qwen Qwen4-35B-A3B",
+ "sampling": {
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "min_p": 0.0,
+  "presence_penalty": 1.5,
+  "repetition_penalty": 1.1,
+  "penalty_last_n": 256
+ },
+ "repeat_stop_tokens": 256,
+ "reasoning_loop_recovery": "recover",
  "args_written": [
   "--pack",
   "/home/asimov/models/packs/qwen4-35b-a3b-gsq-rco-iq3_s",
@@ -68,20 +79,9 @@
   "--spec",
   "2",
   "--max-context",
-  "131072",
+  "262144",
   "--kv-resident",
   "32768"
  ],
- "state_epoch": 1,
- "sampling": {
-  "temperature": 0.7,
-  "top_p": 0.8,
-  "top_k": 20,
-  "min_p": 0.0,
-  "presence_penalty": 1.5,
-  "repetition_penalty": 1.1,
-  "penalty_last_n": 256
- },
- "repeat_stop_tokens": 256,
- "reasoning_loop_recovery": "recover"
+ "state_epoch": 1
 }
