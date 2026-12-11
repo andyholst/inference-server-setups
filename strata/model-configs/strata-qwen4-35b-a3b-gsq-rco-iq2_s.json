@@ -72,5 +72,16 @@
   "--kv-resident",
   "32768"
  ],
- "state_epoch": 1
+ "state_epoch": 1,
+ "sampling": {
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "min_p": 0.0,
+  "presence_penalty": 1.5,
+  "repetition_penalty": 1.1,
+  "penalty_last_n": 256
+ },
+ "repeat_stop_tokens": 256,
+ "reasoning_loop_recovery": "recover"
 }

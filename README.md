@@ -32,7 +32,7 @@ strata/
   launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json     the same at 262144 context
   launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset, copied verbatim from the run of 2026-12-11
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (no sampling block; MTP drafter on)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (sampling + loop guards since the 2026-12-11 loop; MTP drafter on)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
@@ -127,11 +127,13 @@ line on disk):
 
 ### Sampling
 
-Unlike the IQ3_S config, this installed config has **no `sampling` block and no loop guards**. Requests that name no
-sampling get the server's Qwen4 card defaults (`serve/server_parts/http_api.py`,
-`MODEL_CARD_SAMPLING["qwen4exp_q4_lite"]`): thinking `temperature 1.0 / top_p 0.95 / top_k 20`; non-thinking
-`temperature 0.7 / top_p 0.8 / top_k 20 / presence_penalty 1.5`. An explicit `temperature: 0` stays greedy. It has not
-looped in interactive use; the IQ3_S `presence_penalty 1.5` block is the fallback if it ever does.
+As of the 2026-12-11 repetition loop, this installed config carries the same `sampling` block and loop guards as
+the IQ3_S one (temperature 0.7 / top_p 0.8 / top_k 20 / min_p 0, presence_penalty 1.5, repetition_penalty 1.1,
+penalty_last_n 256, repeat_stop_tokens 256, reasoning_loop_recovery recover). Before that it had none: requests
+naming no sampling fell through to the server's Qwen4 card defaults (`serve/server_parts/http_api.py`,
+`MODEL_CARD_SAMPLING["qwen4exp_q4_lite"]`) — thinking `temperature 1.0 / top_p 0.95 / top_k 20` with NO penalty,
+non-thinking `temperature 0.7 / top_p 0.8 / top_k 20 / presence_penalty 1.5`. An explicit `temperature: 0` stays
+greedy. A restart of the launch preset picks the block up.
 
 ## Anti-repetition sampling
 
@@ -159,8 +161,11 @@ has `thinking: on, effort: high` — exactly the repeating setup. So the IQ3_S r
 repeats one token 256 times in a row. `reasoning_loop_recovery` detects repeated passages in the thinking
 (coverage ≥ 0.25 over the last 2,000 words) and resumes with the low-effort instruction instead of grinding.
 
-The IQ2_S config in "Currently serving" has none of this block; it ran long interactive sessions without looping and
-keeps the server's card defaults instead. Copy the block into it if a loop ever shows up.
+The IQ2_S config in "Currently serving" ran long interactive sessions on the card defaults without looping, until
+2026-12-11 it entered repetition mode in long agentic sessions (engine log: 29k–35k-token runaway generations from
+fresh prompts and 18k–26k-token generations over 60k–120k reused contexts, MTP/suffix draft acceptance 80–93 %).
+The block above was copied into the IQ2_S installed config, the live launch json and this repo's record on
+2026-12-11 (`.bak-20261211-222649` backups beside each).
 
 ## Applying
 

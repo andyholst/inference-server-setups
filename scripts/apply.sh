@@ -85,8 +85,7 @@ Next:
   strata launch --preset "GSQ-RCO-IQ2_S 128K (2)" --no-tui             # the IQ2_S + MTP setup
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
 
-The IQ3_S model run config supplies the anti-repetition sampling, so it applies to every client
-that starts the model from the installed config (including Hermes). The IQ2_S config carries no
-sampling block: requests that name none get the server's Qwen4 card defaults. An alias's context_window
+The IQ3_S and IQ2_S model run configs both carry the anti-repetition sampling block, so it applies to every client
+that starts the model from the installed config (including Hermes). An alias's context_window
 must match the preset the server runs with: 131072 for 128K or IQ2_S, 262144 for 256K.
 NEXT
