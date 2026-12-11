@@ -22,8 +22,8 @@ for arg in "$@"; do
   esac
 done
 
-PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json"
-CONFIG=strata-qwen4-35b-a3b-gsq-rco-iq3_s.json
+PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json gsq-rco-iq2_s-128k.json"
+CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
 
@@ -42,18 +42,20 @@ copy() {   # copy <source> <target-dir>
 for p in $PRESETS; do
   copy "$ROOT/strata/launch-presets/$p" "$PRESET_DIR"
 done
-copy "$ROOT/strata/model-configs/$CONFIG" "$CONFIG_DIR"
+for c in $CONFIGS; do
+  copy "$ROOT/strata/model-configs/$c" "$CONFIG_DIR"
+done
 
 # one alias per preset: its name, the model id and the context that preset starts the server with
-add_alias() {   # add_alias <profile flag or ""> <alias> <context>
-  flag=$1; alias=$2; ctx=$3
+add_alias() {   # add_alias <profile flag or ""> <alias> <model> <context>
+  flag=$1; alias=$2; model=$3; ctx=$4
   K=model.aliases.$alias
   if [ "$DRY" = 1 ]; then
-    echo "hermes $flag config set $K.* (model, provider, base_url, key_env, context_window $ctx)"
+    echo "hermes $flag config set $K.* ($model, provider, base_url, key_env, context_window $ctx)"
     return
   fi
   # shellcheck disable=SC2086
-  hermes $flag config set "$K.model"          qwen4-35b-a3b-gsq-rco-iq3_s --force >/dev/null
+  hermes $flag config set "$K.model"          "$model"                      --force >/dev/null
   hermes $flag config set "$K.provider"       custom                        --force >/dev/null
   hermes $flag config set "$K.base_url"       http://127.0.0.1:8080/v1      --force >/dev/null
   hermes $flag config set "$K.key_env"        STRATA_API_KEY                --force >/dev/null
@@ -66,21 +68,25 @@ if [ "$HERMES" = 1 ]; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
-  add_alias "" strata-qwen4-iq3-s-128k 131072
-  add_alias "" strata-qwen4-iq3-s-256k 262144
+  add_alias "" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
+  add_alias "" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
+  add_alias "" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
   for p in $PROFILES; do
-    add_alias "-p $p" strata-qwen4-iq3-s-128k 131072
-    add_alias "-p $p" strata-qwen4-iq3-s-256k 262144
+    add_alias "-p $p" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
+    add_alias "-p $p" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
+    add_alias "-p $p" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
   done
 fi
 
 cat <<'NEXT'
 
 Next:
-  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K preset
+  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K one
+  strata launch --preset "GSQ-RCO-IQ2_S 128K (2)" --no-tui             # the IQ2_S + MTP setup
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
 
-The model run config supplies the anti-repetition sampling, so it applies to every client
-that starts the model from the installed config (including Hermes). An alias's context_window
-must match the preset the server runs with: 131072 for 128K, 262144 for 256K.
+The IQ3_S model run config supplies the anti-repetition sampling, so it applies to every client
+that starts the model from the installed config (including Hermes). The IQ2_S config carries no
+sampling block: requests that name none get the server's Qwen4 card defaults. An alias's context_window
+must match the preset the server runs with: 131072 for 128K or IQ2_S, 262144 for 256K.
 NEXT
