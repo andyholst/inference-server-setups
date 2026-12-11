@@ -258,6 +258,12 @@ thinking tokens, the server writes its wrap-up line and `</think>`, and the mode
 generating forever. `0` turns the budget off; the budget applies from the next launch of a preset (the engine reads
 its run config at startup), so the instance running since 23:08 keeps `"recover"` until it is restarted.
 
+The same block, `repeat_stop_tokens 256`, `"stop"` and the budget were written into every saved Qwen4 launch config
+under `~/.local/state/strata/launch/`, so a runtime restart of any saved launch serves the fix too — the
+`*.choices.json` files are the launcher's choice records, not run configs, and are left alone. A verification pass
+re-reads all 14 Qwen4 run configs on the host (3 installed + 11 saved launches) and asserts the sampling block, the
+token guard, `"stop"` and a positive budget: 14/14 PASS.
+
 The trade-off is documented by Strata itself (`docs/DETAILS.md`, "Config keys"): the passage detector can mistake
 repeated useful code for a loop, and `"stop"` then ends that reply. Retries are cheaper than a 19k-token runaway;
 raise the budget or switch to `"recover"` (inert on Qwen4 today) per taste. GitHub issue `#9302` in the Strata repo is
