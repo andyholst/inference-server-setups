@@ -34,9 +34,9 @@ strata/
   launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json     the same at 262144 context
   launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset at 131072, stored as "GSQ-RCO-IQ2_S 128K"
   launch-presets/gsq-rco-iq2_s-256k.json                  the same at 262144, stored as "GSQ-RCO-IQ2_S 256K" (serving now)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling + loop guards, --max-context 262144 as last written)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (sampling + loop guards since the 2026-12-11 loop; MTP drafter on; --max-context 262144 as last written)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop guards since 2026-12-11; MTP drafter on)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling, repeat_stop_tokens, reasoning_loop_recovery "stop", reasoning_budget_tokens 16384, --max-context 262144 as last written)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (same sampling + loop guards + thinking budget; MTP drafter on; --max-context 262144 as last written)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop guards + thinking budget; MTP drafter on)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
@@ -226,6 +226,61 @@ All three Qwen4-35B-A3B installs on this host now carry it, at every context eac
 `.bak-20261211-225619` beside it; it applies the next time that model is launched). A model install that has
 `thinking: on` and no `sampling` block is exactly the repeating setup: it inherits the card defaults, which give
 thinking mode no penalty at all.
+
+## The 2026-12-11 loop, after the sampling block was in: `recover` is inert on Qwen4
+
+The sampling block is not enough on its own, and the guard it was paired with does not work on this model family. The
+same evening the block was loaded (server started 23:08, `/props` and the startup line both show it), an agent session
+on this host produced a **19,346-token reply that never left thinking** — 73 s, the rate climbing 147 → 273.7 tok/s as
+the MTP drafts kept being accepted (13,520 of 16,975), until the client disconnected and the server cancelled it.
+Another reply that hour ran 9,510 tokens with 6,286 of 8,413 drafts accepted. The server log has **no**
+`repeated reasoning detected` line: `reasoning_loop_recovery: "recover"` was loaded and did nothing.
+
+Why: `recover` restarts the reply by swapping the first system message's high-effort sentence for the low one
+(`focused_recovery_prompt`, `serve/server_parts/base.py`), and it looks for the long sentence
+`EFFORT_TEXT["xhigh"]` — "Reasoning effort is set to xhigh. Please think carefully through the task, validate key
+assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final
+answer." Qwen4's template never writes that sentence: its whole effort header is the one line
+`Reasoning effort is set to <word>.` (`tokenizer/chat_template.jinja`). The sentence is therefore never in a Qwen4
+prompt, the function returns `None`, and the recovery branch silently continues generating — for every effort level.
+`"stop"` is the mode that works here: it ends the reply from the same detection, with no prompt dependency.
+
+What was applied, in all three Qwen4 install configs on this host and in this repo's copies:
+
+```json
+"repeat_stop_tokens": 256,
+"reasoning_loop_recovery": "stop",
+"reasoning_budget_tokens": 16384
+```
+
+`reasoning_budget_tokens` is the second line of defence: even a loop the passage detector cannot see is cut at 16,384
+thinking tokens, the server writes its wrap-up line and `</think>`, and the model answers from there instead of
+generating forever. `0` turns the budget off; the budget applies from the next launch of a preset (the engine reads
+its run config at startup), so the instance running since 23:08 keeps `"recover"` until it is restarted.
+
+The trade-off is documented by Strata itself (`docs/DETAILS.md`, "Config keys"): the passage detector can mistake
+repeated useful code for a loop, and `"stop"` then ends that reply. Retries are cheaper than a 19k-token runaway;
+raise the budget or switch to `"recover"` (inert on Qwen4 today) per taste. GitHub issue `#9302` in the Strata repo is
+the user thread this came from — its maintainers suggest `recover` + a budget, and the `recover` half does not hold on
+Qwen4.
+
+### The client side of the same loop: window mismatch
+
+Issue `#9302`'s leading hypothesis for agent loops is the **client** window, not the engine: a client whose model
+entry claims less context than the server holds trims or summarizes old tool results first, the model no longer sees
+what it read, and it reads the same file again in the same 200-line page. Hermes had exactly that drift on this host:
+`strata-qwen4-iq2-s` still claimed `context_window: 131072` in 13 of the 19 home profiles while the server was serving
+262144. All 19 now claim 262144, with `compression.threshold_tokens: 180000` below it:
+
+```sh
+for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
+         llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
+         llgenie-engine-improver llgenie-issse-implementer llgenie-planner llgenie-pr-merge-conflict \
+         llgenie-pr-reviever llgenie-product-manager llgenie-security llgenie-status-keeper \
+         probe-lane-2836 singularity; do
+  hermes ${p:+-p "$p"} config set model.aliases.strata-qwen4-iq2-s.context_window 262144 --force
+done
+```
 
 ## Applying
 

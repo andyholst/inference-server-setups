@@ -27,7 +27,12 @@ The README's "Using it from Hermes" has the per-profile command if another machi
 
 ```sh
 K=model.aliases.strata-qwen4-iq3-s-128k
-for p in "" ai-matrix-trends hermes-llm llgenie-architect; do   # "" = the default profile
+# every home on this host: "" is the default profile, the rest live under profiles/
+for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
+         llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
+         llgenie-engine-improver llgenie-issse-implementer llgenie-planner llgenie-pr-merge-conflict \
+         llgenie-pr-reviever llgenie-product-manager llgenie-security llgenie-status-keeper \
+         probe-lane-2836 singularity; do
   P=""; [ -n "$p" ] && P="-p $p"
   hermes $P config set $K.model         qwen4-35b-a3b-gsq-rco-iq3_s --force
   hermes $P config set $K.provider      custom                        --force
@@ -41,3 +46,8 @@ Then select it per run: `hermes -p <profile> -m strata-qwen4-iq3-s-128k`.
 
 The alias must not claim more context than the server reports (`/v1/models` → `max_model_len`), or a long session
 runs past what the engine holds and the oldest turns are dropped — one of the documented causes of looping.
+
+The reverse drift has the same effect at the client: on 2026-12-11, 13 of the 19 homes still claimed 131072 for
+`strata-qwen4-iq2-s` while the 256K preset was serving 262144, so long agent sessions were trimmed against a stale
+window. All 19 homes now claim 262144 (`compression.threshold_tokens: 180000` keeps compression below it) — the loop
+fix this repo records in the top-level README, "The client side of the same loop".

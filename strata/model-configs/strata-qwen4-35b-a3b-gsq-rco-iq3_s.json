@@ -56,7 +56,8 @@
   "penalty_last_n": 256
  },
  "repeat_stop_tokens": 256,
- "reasoning_loop_recovery": "recover",
+ "reasoning_loop_recovery": "stop",
+ "reasoning_budget_tokens": 16384,
  "args_written": [
   "--pack",
   "/home/asimov/models/packs/qwen4-35b-a3b-gsq-rco-iq3_s",
