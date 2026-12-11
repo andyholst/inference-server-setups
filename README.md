@@ -128,8 +128,8 @@ same MTP drafter, same sampling block, same `--kv-resident 32768`, same conversa
 - KV streaming: 32768 of 262144 cells per QSA layer in VRAM, the K/V in 2.58 GiB of pinned host RAM. At 256K that
   resident share is 12.5 % of the context (the same `--kv-resident 32768` is 25 % of 131072), so long sessions
   stream most of the KV — the log shows 94.92 % of 3,656,100 block reads hitting VRAM with 747.9 MiB read from RAM
-  in one long run. The IQ3_S 256K preset uses `--kv-resident 64768` for exactly this reason; the IQ2_S preset was
-  not re-tuned for 262144.
+  in one long run. The IQ3_S 256K preset uses `--kv-resident 64768` for exactly this reason; raising the IQ2_S
+  preset to match was measured on 2026-12-11 and bought nothing — see "KV residency at 262144" below.
 - MTP draft layer 542 MiB VRAM; expert arena ≈ 9 GiB host RAM with AVX-2 CPU expert kernels; PCIe probe 1.8 GB/s
   → `pcie_frac 0.05`, raised to a 0.10 PCIe share for 15 pool workers at serve time; 16 Ada exact speed switches on
   by default (`STRATA_SM89_PERF=0` turns them off).
@@ -145,6 +145,28 @@ same MTP drafter, same sampling block, same `--kv-resident 32768`, same conversa
 - The server runs `--parallel 1`, so two clients serialize: a 128-token greedy probe submitted while another client
   was prefilling a 17k prompt took 90 s wall. That is queueing, not the model — the same tokens come back in
   seconds on an idle server.
+
+### KV residency at 262144: measured, no gain
+
+`--kv-resident 32768` is 12.5 % of a 262144-cell context, and the IQ3_S 256K preset uses 64768 (24.7 %). Raising
+the IQ2_S value to match was tried on 2026-12-11 and did not pay for the VRAM it costs:
+
+| `--kv-resident` | VRAM while serving | short prompt, 256 tokens | 37,332-token prompt, 256 tokens | block reads that missed VRAM |
+|---|---|---|---|---|
+| 32768 (kept) | 14,186 MiB | 231.6 tok/s (229.5 / 235.5 / 231.6) | 215.7 tok/s (195.1 / 215.7 / 221.3) | 5.1 % |
+| 64768 (tried) | 14,514 MiB | 233.3 tok/s (229.0 / 233.3 / 236.0) | 188.3 tok/s (— / 183.8 / 188.3) | 2.8 % |
+
+Method: the same install and preset, `temperature 0`, `max_tokens 256`, three runs per prompt, the server
+restarted between the two arms; the decode rate is the engine's own `[strata] done: … tok/s` line, not a wall-clock
+estimate. Doubling the reservation halves the streamed K/V traffic (the miss share above) for +328 MiB of VRAM, and
+decode does not move: +0.7 % on the short prompt (noise) and no gain on the long one.
+
+The long-prompt numbers are the weakest part of that table and are labelled as such: both arms ran while this
+host's interactive session was generating 80k–105k-token replies, the server is `--parallel 1`, and one 64768 run
+returned no engine rate line at all. What the live traffic does show is the useful part — 80k–105k-token replies
+decode at 380–385 tok/s with MTP draft acceptance at 98.6–99 %, so KV streaming is not what limits decode here.
+A clean sweep needs an idle port 8080: `strata tune run --engine <engine> --backend cuda --model
+qwen4-35b-a3b-gsq-rco-iq2_s --context 262144 --repeats 3`, which boots its own engine and drives the API.
 
 ### Sampling
 
