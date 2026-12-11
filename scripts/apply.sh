@@ -12,7 +12,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 STAMP=$(date +%Y%m%d-%H%M%S)
 DRY=0
 HERMES=0
-PROFILES="ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm"
+PROFILES="ai-matrix-trends hermes-llm llgenie-architect llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer llgenie-engine-improver llgenie-issse-implementer llgenie-planner llgenie-pr-merge-conflict llgenie-pr-reviever llgenie-product-manager llgenie-security llgenie-status-keeper llgenie-tester local-llm probe-lane-2836 singularity"
 
 for arg in "$@"; do
   case $arg in
@@ -94,7 +94,9 @@ Next:
   curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 
 The Qwen4 model run configs carry the anti-repetition sampling block, so it applies to every client that starts the
-model from the installed config (including Hermes) and at every context the model is launched with. An alias's
-context_window must match the preset the server runs with: 131072 for 128K, 262144 for 256K -- a 256K launch also
-writes 262144 into the installed config's --max-context.
+model from the installed config (including Hermes) and at every context the model is launched with. They also carry
+repeat_stop_tokens 256, reasoning_loop_recovery "stop" and reasoning_budget_tokens 16384: "recover" is inert on Qwen4
+(it searches for the long xhigh effort sentence, which the Qwen4 template never writes), so "stop" plus the budget is
+what actually ends a looping reply. An alias's context_window must match the preset the server runs with: 131072 for
+128K, 262144 for 256K -- a 256K launch also writes 262144 into the installed config's --max-context.
 NEXT

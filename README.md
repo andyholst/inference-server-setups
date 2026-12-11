@@ -264,6 +264,17 @@ under `~/.local/state/strata/launch/`, so a runtime restart of any saved launch 
 re-reads all 14 Qwen4 run configs on the host (3 installed + 11 saved launches) and asserts the sampling block, the
 token guard, `"stop"` and a positive budget: 14/14 PASS.
 
+Two checks reproduce this without starting an engine:
+
+```sh
+./scripts/verify-qwen4-loopfix.py                       # every Qwen4 run config carries the fix
+python3 scripts/test-recover-inert-on-qwen4.py          # recover's search string is in no Qwen4 header
+```
+
+The second one imports the installed `serve` code (newest control component) and reads the pack's
+`chat_template.jinja`; it asserts that `focused_recovery_prompt` returns `None` on a Qwen4-shaped prompt and
+still finds the long sentence when one is present — the reproduction of why `"recover"` was a silent no-op.
+
 The trade-off is documented by Strata itself (`docs/DETAILS.md`, "Config keys"): the passage detector can mistake
 repeated useful code for a loop, and `"stop"` then ends that reply. Retries are cheaper than a 19k-token runaway;
 raise the budget or switch to `"recover"` (inert on Qwen4 today) per taste. GitHub issue `#9302` in the Strata repo is
