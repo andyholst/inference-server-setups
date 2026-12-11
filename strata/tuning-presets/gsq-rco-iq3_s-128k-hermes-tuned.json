@@ -1,0 +1,418 @@
+{
+  "answers": {
+    "class": "exact",
+    "default_repeatable": false,
+    "fields": []
+  },
+  "baseline": {
+    "args": {},
+    "decode_tok_s": 118.5,
+    "noise_aa_decode": 0.0295,
+    "pairs": 0,
+    "pp4k_tok_s": 844.6
+  },
+  "choices": {
+    "context": 131072,
+    "family": "flash-next",
+    "goal": "speed",
+    "kv": "int8",
+    "model": "qwen4-35b-a3b-gsq-rco-iq3_s",
+    "model_file": "/home/asimov/models/models/qwen4-35b-a3b/trunk40-GSQ-RCO-IQ3_S.gguf",
+    "quant": "IQ3_S",
+    "reserve_mib": 0,
+    "use": "chat",
+    "vision": false
+  },
+  "created": "2026-12-11T08:07:16+0100",
+  "created_epoch": 1796972836.8656611,
+  "evidence": {
+    "arms": [
+      {
+        "answer": "exact",
+        "env": {},
+        "faster": 0,
+        "id": "kv_resident_64k",
+        "label": "Keep more of the conversation in graphics memory",
+        "pairs": 1,
+        "ratio_decode": 0.8911,
+        "ratio_pp": 0.9994,
+        "reason": "slower by 10.9% in round 1",
+        "runs": [
+          {
+            "ratio": 0.8911
+          }
+        ],
+        "settings": {
+          "--kv-resident": 65536
+        },
+        "status": "dropped",
+        "won": false
+      },
+      {
+        "answer": "placement",
+        "env": {},
+        "faster": 3,
+        "id": "spec3",
+        "label": "Shorter speculative window (3 tokens)",
+        "pairs": 3,
+        "ratio_decode": 1.0599,
+        "ratio_pp": 1.0001,
+        "reason": "",
+        "runs": [
+          {
+            "ratio": 1.0599
+          },
+          {
+            "ratio": 1.0475
+          },
+          {
+            "ratio": 1.0722
+          }
+        ],
+        "settings": {
+          "--spec": 3
+        },
+        "status": "tested",
+        "won": true
+      },
+      {
+        "answer": "placement",
+        "env": {},
+        "faster": 0,
+        "id": "adapt_tier_fast",
+        "label": "Re-balance the expert cache faster",
+        "pairs": 2,
+        "ratio_decode": 0.9395,
+        "ratio_pp": 0.9732,
+        "reason": "slower by 10.7% in round 2",
+        "runs": [
+          {
+            "ratio": 0.9857
+          },
+          {
+            "ratio": 0.8934
+          }
+        ],
+        "settings": {
+          "--adapt-decay": 0.97,
+          "--adapt-every": 1,
+          "--adapt-swaps": 80
+        },
+        "status": "dropped",
+        "won": false
+      },
+      {
+        "answer": "placement",
+        "env": {},
+        "faster": 1,
+        "id": "adapt_decay_09",
+        "label": "Forget old expert use a little faster",
+        "pairs": 2,
+        "ratio_decode": 0.9807,
+        "ratio_pp": 1.0466,
+        "reason": "slower by 6.3% in round 2",
+        "runs": [
+          {
+            "ratio": 1.0245
+          },
+          {
+            "ratio": 0.9369
+          }
+        ],
+        "settings": {
+          "--adapt-decay": 0.9
+        },
+        "status": "dropped",
+        "won": false
+      },
+      {
+        "answer": "exact",
+        "env": {
+          "STRATA_PIN_BY_NEED": "1"
+        },
+        "faster": 1,
+        "id": "pin_by_need",
+        "label": "Pin memory only when needed",
+        "pairs": 2,
+        "ratio_decode": 1.0027,
+        "ratio_pp": 1.0482,
+        "reason": "slower by 6.6% in round 2",
+        "runs": [
+          {
+            "ratio": 1.0717
+          },
+          {
+            "ratio": 0.9336
+          }
+        ],
+        "settings": {},
+        "status": "dropped",
+        "won": false
+      },
+      {
+        "answer": "exact",
+        "env": {},
+        "faster": 2,
+        "id": "host_core_last",
+        "label": "Run the control thread on the last CPU core",
+        "pairs": 3,
+        "ratio_decode": 1.0278,
+        "ratio_pp": 1.0002,
+        "reason": "",
+        "runs": [
+          {
+            "ratio": 1.0278
+          },
+          {
+            "ratio": 0.973
+          },
+          {
+            "ratio": 1.0425
+          }
+        ],
+        "settings": {
+          "--host-core": "last"
+        },
+        "status": "tested",
+        "won": false
+      },
+      {
+        "answer": "exact",
+        "env": {},
+        "faster": 0,
+        "id": "kv_grow",
+        "label": "Allocate the conversation memory as it grows",
+        "pairs": 1,
+        "ratio_decode": 0.8346,
+        "ratio_pp": 1.042,
+        "reason": "slower by 16.5% in round 1",
+        "runs": [
+          {
+            "ratio": 0.8346
+          }
+        ],
+        "settings": {
+          "--kv-grow": true
+        },
+        "status": "dropped",
+        "won": false
+      },
+      {
+        "answer": "exact",
+        "env": {},
+        "faster": 1,
+        "id": "workers_minus1",
+        "label": "One fewer CPU helper thread",
+        "pairs": 2,
+        "ratio_decode": 0.981,
+        "ratio_pp": 1.0311,
+        "reason": "slower by 5.7% in round 2",
+        "runs": [
+          {
+            "ratio": 1.0186
+          },
+          {
+            "ratio": 0.9434
+          }
+        ],
+        "settings": {
+          "--pool-workers": 14
+        },
+        "status": "dropped",
+        "won": false
+      }
+    ],
+    "classes": [
+      "A",
+      "C",
+      "F"
+    ],
+    "notes": [
+      "the gain did not hold up in the confirmation, so nothing was changed"
+    ],
+    "per_request": [
+      {
+        "control_ratios": [],
+        "key": "pcie_frac",
+        "ratio": 0.9915,
+        "ratios": [
+          1.1419,
+          0.9011,
+          0.9915
+        ],
+        "value": 0.2,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "pcie_frac",
+        "ratio": 0.9815,
+        "ratios": [
+          1.1876,
+          0.9493,
+          0.9815
+        ],
+        "value": 0.35,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "pcie_frac",
+        "ratio": 0.9739,
+        "ratios": [
+          1.2765,
+          0.9715,
+          0.9739
+        ],
+        "value": 0.0,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "spec_min_p",
+        "ratio": 1.0171,
+        "ratios": [
+          1.2561,
+          1.0171,
+          1.0148
+        ],
+        "value": 0.7,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "spec_min_p",
+        "ratio": 0.9848,
+        "ratios": [
+          1.1721,
+          0.9848,
+          0.9827
+        ],
+        "value": 0.5,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "aux_cpus",
+        "ratio": 0.9892,
+        "ratios": [
+          1.3206,
+          0.9892,
+          0.9682
+        ],
+        "value": 1,
+        "won": false
+      },
+      {
+        "control_ratios": [],
+        "key": "aux_cpus",
+        "ratio": 0.9861,
+        "ratios": [
+          1.3409,
+          0.9861,
+          0.9745
+        ],
+        "value": 0,
+        "won": false
+      }
+    ]
+  },
+  "id": "52aef41380a4450da5e9a7554943e77b",
+  "identity": {
+    "engine": {
+      "backend": "cuda",
+      "build_id": "release-0.1.77-cuda13-13.0",
+      "path": "/home/asimov/.local/share/strata/components/shapes/q4_lite/engine/0.1.77-linux-x86_64-cuda-cuda13/strata",
+      "sha256": "3add5eaac248f1c29ed9f5f6b68484511015993ec2aa702b3992d31c0bab0ade",
+      "tuning_epoch": 0,
+      "version": "0.1.77"
+    },
+    "hardware": {
+      "hard": {
+        "cpu": "13th Gen Intel(R) Core(TM) i9-13980HX",
+        "gpus": [
+          {
+            "name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+            "vram_mib": 16376
+          }
+        ],
+        "hybrid": true,
+        "logical": 32,
+        "os": "Linux",
+        "pcie": null,
+        "physical": 24,
+        "ram_gib": 4
+      },
+      "soft": {
+        "driver": [
+          "620.85.02"
+        ],
+        "os_release": "7.3.6-15-omarchy"
+      }
+    },
+    "memory_policy": {
+      "args": {},
+      "env": {}
+    },
+    "model": {
+      "bytes": 16127163712,
+      "files": [
+        {
+          "bytes": 16127163712,
+          "digest": "94e03a7171303d28eab49c085a89d964cca5fe793bee1797ab5816f3ef6a5afc",
+          "method": "sha256-sampled-head-tail-mid",
+          "name": "trunk40-GSQ-RCO-IQ3_S.gguf"
+        }
+      ],
+      "sha256_shard1": "94e03a7171303d28eab49c085a89d964cca5fe793bee1797ab5816f3ef6a5afc"
+    }
+  },
+  "measured": {
+    "decode_tok_s": 118.5,
+    "faster_pairs": 0,
+    "gain_decode_pct": 0.0,
+    "gain_pct": 0.0,
+    "gain_pp_pct": 0.0,
+    "pairs": 0,
+    "pp4k_tok_s": 844.6,
+    "pp_long_tok_s": null,
+    "rss_peak_mib": 6396.9,
+    "vram_peak_mib": 14948
+  },
+  "name": "GSQ-RCO-IQ3_S 128K Hermes Tuned",
+  "noise": {
+    "aa_gap": 0.0295,
+    "base_runs": [
+      118.5,
+      122.0,
+      124.6,
+      118.8
+    ],
+    "drift": 0.0025,
+    "noisy": true,
+    "spread": 0.0515,
+    "threshold_pct": 5.9
+  },
+  "previous": "b561a363ebc045c989073f0b8dea6060",
+  "recheck": {
+    "last_ok": null,
+    "last_ok_epoch": null,
+    "last_result": null,
+    "request_set": "recheck/1"
+  },
+  "schema": "strata.preset/1",
+  "settings": {
+    "args": {
+      "--spec": 3
+    },
+    "env": {},
+    "per_request": {}
+  },
+  "slot": "8cbcb580f2d407fd",
+  "tuner": {
+    "mode": "thorough",
+    "outcome": "default_confirmed",
+    "seconds": 3018.0,
+    "version": "1"
+  }
+}

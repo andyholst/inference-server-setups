@@ -1,0 +1,73 @@
+#!/bin/sh
+# Copy this repository's setup files into place, with timestamped backups.
+#
+#   ./scripts/apply.sh --dry-run          show what would change, change nothing
+#   ./scripts/apply.sh                    copy the Strata launch preset + model run config
+#   ./scripts/apply.sh --hermes           also add the 128k model alias to the Hermes profiles below
+#
+# Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+STAMP=$(date +%Y%m%d-%H%M%S)
+DRY=0
+HERMES=0
+PROFILES="ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm"
+
+for arg in "$@"; do
+  case $arg in
+    --dry-run|-n) DRY=1 ;;
+    --hermes) HERMES=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+PRESET=gsq-rco-iq3_s-128k-hermes-tuned.json
+CONFIG=strata-qwen4-35b-a3b-gsq-rco-iq3_s.json
+PRESET_DIR=$HOME/.config/strata/launch-presets
+CONFIG_DIR=$HOME/.local/share/strata/install
+
+copy() {   # copy <source> <target-dir>
+  src=$1; dir=$2
+  if [ ! -f "$src" ]; then echo "missing: $src" >&2; exit 1; fi
+  mkdir -p "$dir"
+  if [ -f "$dir/$(basename "$src")" ]; then
+    echo "backup: $dir/$(basename "$src").bak-$STAMP"
+    [ "$DRY" = 1 ] || cp -p "$dir/$(basename "$src")" "$dir/$(basename "$src").bak-$STAMP"
+  fi
+  echo "install: $src -> $dir/"
+  [ "$DRY" = 1 ] || cp -p "$src" "$dir/"
+}
+
+copy "$ROOT/strata/launch-presets/$PRESET" "$PRESET_DIR"
+copy "$ROOT/strata/model-configs/$CONFIG" "$CONFIG_DIR"
+
+if [ "$HERMES" = 1 ]; then
+  if ! command -v hermes >/dev/null 2>&1; then
+    echo "hermes not on PATH: skipping the model alias" >&2
+    exit 0
+  fi
+  K=model.aliases.strata-qwen4-iq3-s-128k
+  for p in $PROFILES; do
+    if [ "$DRY" = 1 ]; then
+      echo "hermes -p $p config set $K.* (model, provider, base_url, key_env, context_window 131072)"
+      continue
+    fi
+    hermes -p "$p" config set "$K.model"          qwen4-35b-a3b-gsq-rco-iq3_s --force >/dev/null
+    hermes -p "$p" config set "$K.provider"       custom                        --force >/dev/null
+    hermes -p "$p" config set "$K.base_url"       http://127.0.0.1:8080/v1      --force >/dev/null
+    hermes -p "$p" config set "$K.key_env"        STRATA_API_KEY                --force >/dev/null
+    hermes -p "$p" config set "$K.context_window" 131072                        --force >/dev/null
+    echo "hermes: $p -> $K"
+  done
+fi
+
+cat <<'NEXT'
+
+Next:
+  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
+  curl -s http://127.0.0.1:8080/v1/models | head -c 200
+
+The model run config supplies the anti-repetition sampling, so it applies to every client
+that starts the model from the installed config (including Hermes).
+NEXT
