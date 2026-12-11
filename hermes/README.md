@@ -12,6 +12,11 @@ omits them — Hermes included.
 | file | alias | context |
 |---|---|---|
 | `model-presets/strata-qwen4-iq3-s-128k.yaml` | `strata-qwen4-iq3-s-128k` | 131072 (what the server actually serves) |
+| `model-presets/strata-qwen4-iq3-s-256k.yaml` | `strata-qwen4-iq3-s-256k` | 262144 |
+| `model-presets/strata-qwen4-iq2-s-128k.yaml` | `strata-qwen4-iq2-s-128k` | 131072 (the IQ2_S + MTP server serving today) |
+
+The host's `strata-qwen4-iq2-s` alias claimed 262144 while the server serves 131072; it was corrected on
+2026-12-11. The README's "Using it from Hermes" has the per-profile command if another machine still over-claims.
 
 ## Adding it
 

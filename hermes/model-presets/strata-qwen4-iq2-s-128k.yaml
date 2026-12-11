@@ -1,0 +1,19 @@
+# Hermes model preset: strata-qwen4-iq2-s-128k
+#
+# One entry of model.aliases in a profile's config.yaml. Merge it by hand, or apply it with the
+# `hermes config set` commands in hermes/README.md (the config file itself is protected from direct edits).
+#
+# This block carries the ENDPOINT ONLY. Hermes does not send sampling parameters to a custom provider;
+# the IQ2_S install config carries no `sampling` block at all, so requests that name no sampling get the
+# server's Qwen4 card defaults (see README.md, "Currently serving").
+#
+# context_window matches what the server reports (/v1/models -> max_model_len 131072).
+
+model:
+  aliases:
+    strata-qwen4-iq2-s-128k:
+      model: qwen4-35b-a3b-gsq-rco-iq2_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
