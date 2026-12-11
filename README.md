@@ -255,8 +255,18 @@ What was applied, in all three Qwen4 install configs on this host and in this re
 
 `reasoning_budget_tokens` is the second line of defence: even a loop the passage detector cannot see is cut at 16,384
 thinking tokens, the server writes its wrap-up line and `</think>`, and the model answers from there instead of
-generating forever. `0` turns the budget off; the budget applies from the next launch of a preset (the engine reads
-its run config at startup), so the instance running since 23:08 keeps `"recover"` until it is restarted.
+generating forever. Measured on the 23:53 relaunch: the detector *does* see this shape once `"stop"` is the mode —
+
+```
+[strata] the thinking repeated the same passages (coverage=0.587) at 3072 tokens: ended as "length"
+        (reasoning_loop_recovery: "stop" in strata-<model>.json; remove it to turn this off)
+[strata] done: 3072 tokens in 13 s (235.1 tok/s) (length, cancel=False)
+```
+
+— so the budget is the bound for what the detector misses, and the guard itself ends the reply when it fires (the
+client then sees `length`, not a distinct reason; noted upstream). `0` turns the budget off; both keys apply from the
+next launch of a preset — the engine reads its run config at startup — so the 23:08 instance kept `"recover"` until
+the 23:53 relaunch picked them up.
 
 The same block, `repeat_stop_tokens 256`, `"stop"` and the budget were written into every saved Qwen4 launch config
 under `~/.local/state/strata/launch/`, so a runtime restart of any saved launch serves the fix too — the
