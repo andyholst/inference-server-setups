@@ -55,26 +55,27 @@ INSTALL_DIR=${STRATA_INSTALL_DIR:-$HOME/.local/share/strata/install}
 # family | model (setup.py spelling) | kind | folder under $MODELS_ROOT | the
 # file that must be there for the model to be runnable (from DOWNLOAD-COMMANDS.md)
 # | extra setup arguments for that model (optional, e.g. the PLE table the
-# README symlinks into a .strata tier's folder)
+# README symlinks into a .strata tier's folder) | the quant and download size,
+# as the README lists it, so the menu shows what each row actually is
 ENTRIES=(
-  "qwen4-35b-a3b|UD-Q4_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q4_k_xl|Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
-  "qwen4-35b-a3b|UD-IQ4_XS|gguf|qwen4/qwen4-35b-a3b/ud-iq4_xs|Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
-  "qwen4-35b-a3b|UD-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/ud-iq3_xxs|Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf"
-  "qwen4-35b-a3b|UD-Q5_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q5_k_xl|Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf"
-  "qwen4-35b-a3b|UD-Q6_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q6_k_xl|Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
-  "qwen4-35b-a3b|UD-Q8_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q8_k_xl|Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf"
-  "qwen4-35b-a3b|GSQ-RCO-IQ2_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq2_s|Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf"
-  "qwen4-35b-a3b|GSQ-RCO-Q2_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q2_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf"
-  "qwen4-35b-a3b|GSQ-RCO-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_xxs|Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
-  "qwen4-35b-a3b|GSQ-RCO-IQ3_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
-  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact|Qwen4-35B-A3B-Compact.strata|--ple q8"
-  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced|Qwen4-35B-A3B-Balanced.strata|--ple q8"
-  "qwen4-35b-a3b|Ultra|strata|qwen4/qwen4-35b-a3b-strata/ultra|Qwen4-35B-A3B-Ultra.strata|--ple q8"
-  "inkling-2-mini|SQ-20|strata|inkling/inkling-2-mini/sq-20|Inkling-2-Mini-SQv2-20.strata"
-  "inkling-2-mini|SQ-15|strata|inkling/inkling-2-mini/sq-15|Inkling-2-Mini-SQ-15.strata"
-  "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata"
-  "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
-  "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf"
+  "qwen4-35b-a3b|UD-Q4_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q4_k_xl|Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf||Q4_K_XL 24.7 GB"
+  "qwen4-35b-a3b|UD-IQ4_XS|gguf|qwen4/qwen4-35b-a3b/ud-iq4_xs|Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf||IQ4_XS 20.5 GB"
+  "qwen4-35b-a3b|UD-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/ud-iq3_xxs|Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf||IQ3_XXS 17.2 GB"
+  "qwen4-35b-a3b|UD-Q5_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q5_k_xl|Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf||Q5_K_XL 27.8 GB"
+  "qwen4-35b-a3b|UD-Q6_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q6_k_xl|Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf||Q6_K_XL 30.5 GB"
+  "qwen4-35b-a3b|UD-Q8_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q8_k_xl|Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf||Q8_K_XL 40.5 GB"
+  "qwen4-35b-a3b|GSQ-RCO-IQ2_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq2_s|Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf||IQ2_S 13.4 GB"
+  "qwen4-35b-a3b|GSQ-RCO-Q2_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q2_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf||Q2_K_XL 14.5 GB"
+  "qwen4-35b-a3b|GSQ-RCO-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_xxs|Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf||IQ3_XXS 15.5 GB"
+  "qwen4-35b-a3b|GSQ-RCO-IQ3_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf||IQ3_S 16.6 GB"
+  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact|Qwen4-35B-A3B-Compact.strata|--ple q8|strata 11.5 GB"
+  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced|Qwen4-35B-A3B-Balanced.strata|--ple q8|strata 22.6 GB"
+  "qwen4-35b-a3b|Ultra|strata|qwen4/qwen4-35b-a3b-strata/ultra|Qwen4-35B-A3B-Ultra.strata|--ple q8|strata 28.1 GB"
+  "inkling-2-mini|SQ-20|strata|inkling/inkling-2-mini/sq-20|Inkling-2-Mini-SQv2-20.strata||SQv2 19.4 GB"
+  "inkling-2-mini|SQ-15|strata|inkling/inkling-2-mini/sq-15|Inkling-2-Mini-SQ-15.strata||SQ 14.3 GB"
+  "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata||SQ 10.5 GB"
+  "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf||IQ3_S 11.4 GB"
+  "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf||Q4_K_XL 17.6 GB"
 )
 
 usage() { awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
@@ -131,17 +132,17 @@ model_state() {  # folder primary
 }
 
 row_line() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra state tag cfg
-  read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+  local i=$1 IFS='|' family model kind rel primary extra quant state tag cfg
+  read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
   state=$(model_state "$rel" "$primary")
   tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
   if config_for "$family" "$model" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
-  printf '%02d  %-11s  %-16s  %-7s  %-7s  %s\n' \
-    $((i + 1)) "${state^^}" "$model" "$tag" "$cfg" "$rel"
+  printf '%02d  %-11s  %-16s  %-16s  %-7s  %-7s  %s\n' \
+    $((i + 1)) "${state^^}" "$model" "$quant" "$tag" "$cfg" "$rel"
 }
 
 print_list() {
-  printf '%-4s %-11s %-16s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'FILES' 'CONFIG' 'FOLDER' 
+  printf '%-4s %-11s %-16s %-16s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'FILES' 'CONFIG' 'FOLDER' 
   local i
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
   printf '\nmodels root %s\ndata folder %s\nrun configs %s\ndownloads still running: tail -f %s/fetch.log\n' \
@@ -167,7 +168,7 @@ selector_names_row() {  # low-selector, key
 # Match a command-line selector against a model: exact model name, exact
 # "family/<folder>", exact folder name, or a unique substring of those.
 resolve_selector() {
-  local sel=$1 low hits=() i IFS='|' family model kind rel primary extra
+  local sel=$1 low hits=() i IFS='|' family model kind rel primary extra quant
   case "$sel" in
     '' | *[!0-9]*) ;;
     *)
@@ -180,7 +181,7 @@ resolve_selector() {
   esac
   low=$(lower "$sel")
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-    read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+    read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
     case "$low" in
       "$(lower "$model")" | "$(lower "$family")/${rel##*/}" | "${rel##*/}") hits+=("$i") ;;
     esac
@@ -192,14 +193,14 @@ resolve_selector() {
     # -- settles it when every word of it names that one row.
     local keep=() h
     for h in "${hits[@]}"; do
-      read -r family model kind rel primary extra <<<"${ENTRIES[$h]}"
+      read -r family model kind rel primary extra quant <<<"${ENTRIES[$h]}"
       selector_names_row "$low" "$family/$model/${rel##*/}" && keep+=("$h")
     done
     hits=("${keep[@]}")
     if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   else
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-      read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+      read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
       selector_names_row "$low" "$family/$model/${rel##*/}" && hits+=("$i")
     done
     if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
@@ -362,7 +363,7 @@ else
   idx=$(resolve_selector "$SEL") || exit 2
 fi
 
-IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA <<<"${ENTRIES[$idx]}"
+IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$idx]}"
 STATE=$(model_state "$REL" "$PRIMARY")
 
 if [ "$LIST" -eq 1 ]; then row_line "$idx"; exit 0; fi
