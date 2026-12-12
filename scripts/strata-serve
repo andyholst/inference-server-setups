@@ -148,10 +148,36 @@ print_list() {
     "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$MODELS_ROOT"
 }
 
+# Every word of a selector (split on - / _ and space) has to appear in the row's
+# "family/model/folder" key, so "qwen4-35b-a3b-ud-q4_k_xl" picks the qwen4 row
+# and not the inkling one with the same folder name.
+selector_names_row() {  # low-selector, key
+  local t key
+  local IFS=$' \t\n'          # resolve_selector runs with IFS='|'
+  key=$(lower "$2")
+  for t in $(printf '%s' "$1" | tr -- '-/_' '   '); do
+    case "$key" in
+      *"$t"*) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 # Match a command-line selector against a model: exact model name, exact
 # "family/<folder>", exact folder name, or a unique substring of those.
 resolve_selector() {
   local sel=$1 low hits=() i IFS='|' family model kind rel primary extra
+  case "$sel" in
+    '' | *[!0-9]*) ;;
+    *)
+      local n=$((10#$sel))
+      if [ "$n" -ge 1 ] && [ "$n" -le ${#ENTRIES[@]} ]; then
+        printf '%s' "$((n - 1))"
+        return 0
+      fi
+      ;;
+  esac
   low=$(lower "$sel")
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
     read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
@@ -162,14 +188,19 @@ resolve_selector() {
   if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   if [ ${#hits[@]} -gt 1 ]; then
     # The same folder name under two families (ud-q4_k_xl exists for qwen4 and
-    # inkling): let a longer selector settle it.
-    :
+    # inkling): a longer selector -- "qwen4-35b-a3b-ud-q4_k_xl", "inkling/sq-20"
+    # -- settles it when every word of it names that one row.
+    local keep=() h
+    for h in "${hits[@]}"; do
+      read -r family model kind rel primary extra <<<"${ENTRIES[$h]}"
+      selector_names_row "$low" "$family/$model/${rel##*/}" && keep+=("$h")
+    done
+    hits=("${keep[@]}")
+    if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   else
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
       read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
-      case "$(lower "$family/$model/${rel##*/}")" in
-        *"$low"*) hits+=("$i") ;;
-      esac
+      selector_names_row "$low" "$family/$model/${rel##*/}" && hits+=("$i")
     done
     if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   fi
