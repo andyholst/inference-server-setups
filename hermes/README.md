@@ -12,12 +12,12 @@ omits them — Hermes included.
 | file | alias | context |
 |---|---|---|
 | `model-presets/strata-qwen4-iq3-s-128k.yaml` | `strata-qwen4-iq3-s-128k` | 131072 (what the server serves for the 128K preset) |
-| `model-presets/strata-qwen4-iq3-s-256k.yaml` | `strata-qwen4-iq3-s-256k` | 262144 |
 | `model-presets/strata-qwen4-iq2-s-128k.yaml` | `strata-qwen4-iq2-s-128k` | 131072 (the IQ2_S + MTP server at the 128K preset) |
-| `model-presets/strata-qwen4-iq2-s-256k.yaml` | `strata-qwen4-iq2-s-256k` | 262144 (the IQ2_S + MTP server serving today) |
 
-The host's short alias `strata-qwen4-iq2-s` follows the preset that is serving now: it claimed 262144, was corrected
-to 131072 on 2026-12-11 while the 128K preset ran, and is 262144 again since the 256K preset became the one serving.
+The 256K fragments (`*-256k.yaml`, alias context 262144) were dropped on 2026-12-12 together with the 256K launch
+presets: a 262144 run is `strata-serve --context 262144`, which writes `--max-context 262144` into the installed run
+config, so nothing has to be shipped for it. The host's short alias `strata-qwen4-iq2-s` must meanwhile match whatever
+context the engine it points at is actually serving.
 The README's "Using it from Hermes" has the per-profile command if another machine still disagrees with
 `/v1/models` → `max_model_len`.
 
@@ -48,6 +48,6 @@ The alias must not claim more context than the server reports (`/v1/models` → 
 runs past what the engine holds and the oldest turns are dropped — one of the documented causes of looping.
 
 The reverse drift has the same effect at the client: on 2026-12-11, 13 of the 19 homes still claimed 131072 for
-`strata-qwen4-iq2-s` while the 256K preset was serving 262144, so long agent sessions were trimmed against a stale
-window. All 19 homes now claim 262144 (`compression.threshold_tokens: 180000` keeps compression below it) — the loop
-fix this repo records in the top-level README, "The client side of the same loop".
+`strata-qwen4-iq2-s` while the engine was serving 262144, so long agent sessions were trimmed against a stale window.
+The 19 homes are brought to the same window by `scripts/apply.sh --hermes`, and `compression.threshold_tokens` is
+kept below it — the loop fix this repo records in the top-level README, "The client side of the same loop".

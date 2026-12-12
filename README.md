@@ -10,15 +10,14 @@ Every setup here is the artifact that was actually running, copied verbatim — 
 | Setup | Model | Context | Engine | Measured decode |
 |---|---|---|---|---|
 | `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA | 118.5 → 144.0 tok/s |
-| `qwen4-35b-a3b-iq3_s-256k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 262144 | Strata control 0.1.78, CUDA | 149.2 tok/s (median of 5) |
 | `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter | 295.6 tok/s (median of 4×256 greedy) |
-| `qwen4-35b-a3b-iq2_s-256k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 262144 | Strata control 0.1.78, CUDA, MTP drafter | not measured at 262144 (see "Currently serving") |
 
-The first two rows are the tuned IQ3_S installs. The third is the IQ2_S install at 128K, the fastest measured here.
-The fourth is **the setup this host is running now**: the same IQ2_S install and the same run config, started from the
-256K preset — nothing about the model, the quant, the MTP drafter or the sampling block changes between the two IQ2_S
-rows, only `--max-context` (262144 instead of 131072) and the KV/buffer sizes that follow from it. For long agentic
-sessions it is the setup to pick here; the interactive Hermes sessions run against it. See "Currently serving" below.
+The first row is the tuned IQ3_S install. The second is the IQ2_S install at 128K, the fastest measured here.
+
+**The 256K presets are gone from this repo (2026-12-12).** They are not shipped and not used: the wrapper writes
+`--max-context` from `--context` (`strata-serve --context 262144`), so a 262144 run needs no preset file. Mentions of
+a 256K setup below are the measurements taken while those presets existed; where they name a preset path, that path is
+historical.
 
 The anti-repetition sampling and the loop guards are per model, not per context, and both IQ2_S presets load the same
 block. The context is written into the installed run config by the launcher (`args` → `--max-context`), so whichever
@@ -31,18 +30,14 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 ```
 strata/
   launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the preset you launch (spec 3, andy's flags)
-  launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json     the same at 262144 context
   launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset at 131072, stored as "GSQ-RCO-IQ2_S 128K"
-  launch-presets/gsq-rco-iq2_s-256k.json                  the same at 262144, stored as "GSQ-RCO-IQ2_S 256K" (serving now)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling, repeat_stop_tokens, reasoning_loop_recovery "stop", reasoning_budget_tokens 16384, --max-context 262144 as last written)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (same sampling + loop guards + thinking budget; MTP drafter on; --max-context 262144 as last written)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop guards + thinking budget; MTP drafter on)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
   model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
-  model-presets/strata-qwen4-iq3-s-256k.yaml              the same for the 256K preset
   model-presets/strata-qwen4-iq2-s-128k.yaml              the same for the IQ2_S 128K preset
-  model-presets/strata-qwen4-iq2-s-256k.yaml              the same for the IQ2_S 256K preset (the one serving now)
 scripts/
   apply.sh                                                copies the files into place, with backups
   strata-serve                                            lists the builds in ~/models, writes the picked
@@ -113,8 +108,8 @@ same MTP drafter, same sampling block, same `--kv-resident 32768`, same conversa
 
 ### Where the flags come from
 
-- The launch preset (`strata/launch-presets/gsq-rco-iq2_s-256k.json`, stored as `GSQ-RCO-IQ2_S 256K`, created
-  22:45:30) is what the person launched: IQ2_S pack, 262144 context, port 8080, `tune: skip`.
+- The launch preset the person used at the time ("GSQ-RCO-IQ2_S 256K", created 22:45:30) is no longer in this repo:
+  IQ2_S pack, 262144 context, port 8080, `tune: skip`. Today the same run comes from `strata-serve --context 262144`.
 - `strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json` is the installed config, and the launcher now
   records the context it was launched with: both `args` and `args_written` carry `--max-context 262144`. The context
   is therefore not a preset-only value — a 256K launch leaves the installed config claiming 262144, and a later 128K
@@ -363,14 +358,12 @@ Manual equivalent:
 
 ```sh
 cp strata/launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json  ~/.config/strata/launch-presets/
-cp strata/launch-presets/gsq-rco-iq3_s-256k-hermes-tuned.json  ~/.config/strata/launch-presets/
 cp strata/launch-presets/gsq-rco-iq2_s-128k.json               ~/.config/strata/launch-presets/
-cp strata/launch-presets/gsq-rco-iq2_s-256k.json               ~/.config/strata/launch-presets/
 cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json ~/.local/share/strata/install/
 cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json ~/.local/share/strata/install/
-strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui   # or the 256K one
+strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
 strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
-strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)
+bin/strata-serve --context 262144 gsq-rco-iq2_s                      # 262144 instead: no preset needed
 ```
 
 ## Serving any model in `~/models` from a menu

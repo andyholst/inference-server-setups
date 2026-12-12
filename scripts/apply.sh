@@ -24,7 +24,7 @@ for arg in "$@"; do
   esac
 done
 
-PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.json gsq-rco-iq2_s-128k.json gsq-rco-iq2_s-256k.json"
+PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq2_s-128k.json"
 CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
@@ -103,9 +103,9 @@ Next:
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
   strata-serve --verify           # start each downloaded model, check /health, stop it, next
   # every model is written at >=128K context and without pictures (--vision no)
-  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K one
+  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
   strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
-  strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)
+  strata-serve --context 262144 gsq-rco-iq2_s    # 262144 instead: no preset needed
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
   curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 
