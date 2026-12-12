@@ -260,6 +260,25 @@ qwen4_strata() {
     rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
+  # v3 builds (".strata v3, QAT", published 2026-12 for Compact and Balanced): the
+  # same tier re-trained, so it gets its own folder — a row can then start either
+  # the v2 or the v3 artifact and setup does not have to guess which file to load
+  for t in compact balanced; do
+    case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
+    d="$STRATA/$t-v3"; f="Qwen4-35B-A3B-$C-v3.strata"
+    [ "$MODE" = check ] || mkdir -p "$d"
+    if has_file "$STR_Q4" "$f"; then
+      dl "qwen4 strata $t-v3" "$d" "$STR_Q4" "$f"
+    else
+      warn "$f is not published - skipped"
+    fi
+    [ "$MODE" = check ] && continue
+    ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
+    [ -n "$PLE_Q8" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+    for g in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
+      ln -sfn "../shared/$g" "$d/$g"
+    done
+  done
   [ "$MODE" = check ] && return 0
   for t in compact balanced ultra; do
     ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
@@ -323,6 +342,18 @@ esac
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
 note ""
 note "=== verify"
+# An interrupted download leaves hf resume markers in .cache/huggingface/download.
+# Once the real file beside them is complete and newer they are stale, and they
+# make the state look like a live download (strata-serve --list showed SQ-10 as
+# DOWNLOADING for a finished 10.5 GB build), so they are pruned here.
+if [ "$MODE" != check ]; then
+  while IFS= read -r md; do
+    d=$(dirname "$(dirname "$(dirname "$md")")")
+    while IFS= read -r -d '' f; do
+      find "$d" -maxdepth 1 -type f -newer "$f" -print -quit 2>/dev/null | grep -q . && rm -f "$f"
+    done < <(find "$md" -name '*.incomplete' -print0 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
+fi
 for e in "${EXPECT[@]}"; do
   IFS='|' read -r repo rp lp <<< "$e"
   want=$(size_of "$repo" "$rp")

@@ -79,6 +79,12 @@ ENTRIES=(
   "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata||SQ 10.5 GB"
   "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf||IQ3_S 11.4 GB"
   "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf||Q4_K_XL 17.6 GB"
+  # ".strata v3, QAT": the Compact and Balanced tiers re-trained on quantised-aware
+  # weights (published 2026-12-10, the v2 files unchanged). setup.py only accepts the
+  # model names Compact/Balanced/Ultra, so a v3 row serves the SAME id as its v2 row
+  # (qwen4-35b-a3b-compact / -balanced) and only swaps which file is loaded.
+  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact-v3|Qwen4-35B-A3B-Compact-v3.strata||strata-v3 QAT 15.3 GB"
+  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced-v3|Qwen4-35B-A3B-Balanced-v3.strata||strata-v3 QAT 24.9 GB"
 )
 
 # A row with the wrong number of fields would leak one of them into the setup
@@ -148,7 +154,10 @@ model_state() {  # folder primary "quant label"
   local gb min actual
   if [ ! -d "$dir" ]; then printf 'absent'; return; fi
   if [ ! -e "$file" ] || [ ! -s "$file" ]; then printf 'downloading'; return; fi
-  if [ -n "$(find "$dir" \( -name '*.incomplete' -o -name '*.part' \) -print -quit 2>/dev/null)" ]; then
+  # hf keeps resume markers next to the finished file; only one NEWER than the
+  # file means a download is still running (an interrupted run leaves old ones
+  # behind and they must not make a complete build look unfinished)
+  if [ -n "$(find "$dir" \( -name '*.incomplete' -o -name '*.part' \) -newer "$file" -print -quit 2>/dev/null)" ]; then
     printf 'downloading'; return
   fi
   gb=$(printf '%s' "$label" | sed -nE 's/.* ([0-9]+(\.[0-9]+)?) GB.*/\1/p')

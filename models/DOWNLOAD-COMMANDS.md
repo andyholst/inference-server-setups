@@ -61,6 +61,11 @@ STR=$HOME/models/qwen4/qwen4-35b-a3b-strata; mkdir -p $STR/compact $STR/balanced
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact.strata  --local-dir $STR/compact
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced.strata --local-dir $STR/balanced
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Ultra.strata    --local-dir $STR/ultra
+# v3 builds (".strata v3, QAT", 2026-12): the Compact and Balanced tiers re-trained.
+# Same served model id as v2 (setup.py only accepts Compact/Balanced/Ultra), own folders
+# so a run picks v2 or v3 explicitly. No Ultra-v3 has been published.
+hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact-v3.strata  --local-dir $STR/compact-v3
+hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced-v3.strata --local-dir $STR/balanced-v3
 hf download strata-engine/Qwen4-35B-A3B-Strata \
   Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors \
   --local-dir $STR/shared
@@ -77,7 +82,11 @@ for t in compact balanced ultra; do
   done
 done; rm -rf $STR/*/.cache $STR/shared/.cache
 ```
-Compact 11.5 / Balanced 22.6 / Ultra 28.1 GB; MTP 375 MB, Vision 893 MB, Loop 147 MB.
+Compact 11.5 / Balanced 22.6 / Ultra 28.1 GB (v3: Compact 15.3 / Balanced 24.9 GB); MTP 375 MB,
+Vision 893 MB, Loop 147 MB. Every tier folder also needs the PLE table as
+`Qwen4-35B-A3B-PLE-Q8_0.gguf` — the repo publishes it under that name, and it is byte-identical
+to the last shard of the UD-Q6_K_XL GGUF, so linking that shard is the same thing without a
+20 GiB download.
 
 Two traps in this section, both hit on 2026-12-12: never `ln -sf` a file onto itself (a plain
 `Qwen4-35B-A3B-MTP.strata -> Qwen4-35B-A3B-MTP.strata` link makes `hf download` fail with

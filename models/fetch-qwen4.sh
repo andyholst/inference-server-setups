@@ -71,5 +71,18 @@ for t in compact balanced ultra; do
     ln -sfn "../shared/$f" "$STRATA/$t/$f"
   done
 done
+# v3 builds (".strata v3, QAT"): the same Compact/Balanced tier re-trained, in its
+# own folder so a run picks v2 or v3 explicitly (setup only knows the tier names)
+for t in compact balanced; do
+  case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
+  d="$STRATA/$t-v3"; mkdir -p "$d"
+  [ -L "$d/Qwen4-35B-A3B-$C-v3.strata" ] && rm -f "$d/Qwen4-35B-A3B-$C-v3.strata"
+  hf download strata-engine/Qwen4-35B-A3B-Strata "Qwen4-35B-A3B-$C-v3.strata" --local-dir "$d"
+  ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
+  ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  for f in "${LINKS[@]}"; do
+    ln -sfn "../shared/$f" "$d/$f"
+  done
+done
 rm -rf "$STRATA"/*/.cache "$STRATA/shared/.cache" "$Q4"/*/.cache "$Q4/shared/.cache"
 echo "=== done ==="; du -sh "$Q4" "$STRATA"
