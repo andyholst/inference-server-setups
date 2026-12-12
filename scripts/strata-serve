@@ -23,6 +23,7 @@
 #   strata-serve --list                 show every model and whether it is ready
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
+#   strata-serve --setup-only <model>   write the run config (parameters) and stop
 #   strata-serve -n <model>             print the commands this would run
 #
 # Extra flags after the model are handed to `strata serve` unchanged
@@ -203,6 +204,29 @@ choose_model() {
   printf '%s' "$((10#$(printf '%s' "$out" | grep -oE '^[0-9]+') - 1))"
 }
 
+# Setup reads a dangling link beside the weights as a missing file ("… is
+# missing"), which is how a ../shared link made from the wrong folder level
+# surfaces. The fix is unambiguous — the same name sits in the sibling shared/
+# folder — so point every broken link back there before setup runs.
+repair_links() {  # dir
+  local dir=$1 l name fixed=0
+  for l in "$dir"/*.gguf "$dir"/tokenizer "$dir"/*.safetensors; do
+    [ -L "$l" ] || continue
+    [ -e "$l" ] && continue
+    name=${l##*/}
+    if [ -e "$dir/../shared/$name" ]; then
+      ln -sfn "../shared/$name" "$l"
+      printf '==> repointed a dangling link: %s -> ../shared/%s\n' "$name" "$name" >&2
+      fixed=$((fixed + 1))
+    else
+      printf '==> warning: %s points at %s, which is not there (and ../shared/%s is not either)\n' \
+        "$l" "$(readlink "$l")" "$name" >&2
+    fi
+  done
+  [ "$fixed" -gt 0 ] && printf '==> %s link(s) repointed; setup would have reported them as missing files\n' "$fixed" >&2
+  return 0
+}
+
 ensure_config() {  # index
   local i=$1 IFS='|' family model kind rel primary extra dir src cfg
   read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
@@ -210,6 +234,22 @@ ensure_config() {  # index
   if cfg=$(config_for "$family" "$model"); then
     printf '%s\n' "$cfg"; return 0
   fi
+  repair_links "$dir"
+  # setup plans from the RAM it can see; a memory-capped cgroup (a sandbox, a
+  # background job) reads as a small PC and yields a conservative config
+  local cap
+  cap=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+  case "$cap" in
+    '' | max | [A-Za-z]*) ;;
+    *[!0-9]*) ;;
+    *)
+      if [ "$cap" -lt $((16 * 1024 * 1024 * 1024)) ]; then
+        printf '==> note: this shell is capped at %s GiB by its cgroup, so setup plans for that much RAM\n' \
+          "$((cap / 1073741824))" >&2
+        printf '    run it from a normal terminal to plan for the real RAM of the machine\n' >&2
+      fi
+      ;;
+  esac
   src="$dir"
   [ "$kind" = strata ] && src="$dir/$primary"
   printf '==> writing the default run config (parameters only) for %s %s\n' "$family" "$model" >&2
@@ -250,7 +290,7 @@ ensure_config() {  # index
 }
 
 # --- arguments -------------------------------------------------------------
-LIST=0 REFRESH=0 DRY=0 PRINT=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=()
+LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
@@ -258,6 +298,7 @@ while [ $# -gt 0 ]; do
     --refresh) REFRESH=1 ;;
     -n | --dry-run) DRY=1 ;;
     --print-config) PRINT=1 ;;
+    --setup-only) SETUP_ONLY=1 ;;
     --models-root) MODELS_ROOT=$2; shift ;;
     --data-dir) DATA_DIR=$2; shift ;;
     --install-dir) INSTALL_DIR=$2; shift ;;
@@ -333,6 +374,12 @@ if [ "$STATE" != ready ]; then
 fi
 
 cfg=$(ensure_config "$idx") || exit 3
+
+if [ "$SETUP_ONLY" -eq 1 ]; then
+  printf '%s: run config written: %s\n' "$PROG" "$cfg" >&2
+  printf '%s\n' "$cfg"
+  exit 0
+fi
 
 printf '==> strata serve --profile %s %s\n' "$cfg" "${SERVE_ARGS[*]-}" >&2
 printf '    Ctrl-C stops the server.\n' >&2
