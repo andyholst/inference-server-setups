@@ -99,8 +99,10 @@ cat <<'NEXT'
 
 Next:
   strata-serve                    # pick a model from ~/models, set up its run config, strata serve it
-  strata-serve --list             # what is in ~/models: complete, downloading, config written
+  strata-serve --list             # what is in ~/models: ready, downloading, partial, config written
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
+  strata-serve --verify           # start each downloaded model, check /health, stop it, next
+  # every model is written at >=128K context and without pictures (--vision no)
   strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K one
   strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
   strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)

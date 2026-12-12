@@ -381,11 +381,30 @@ and starts it with `strata serve --profile`.
 
 ```sh
 strata-serve                       # picker (fzf, then gum, then numbers) -> default run config -> strata serve
-strata-serve --list                # STATE (ready / downloading / absent), the file it waits for, config written?
+strata-serve --list                # STATE (ready / downloading / partial / absent), quant + size, config written?
 strata-serve gsq-rco-iq2_s --port 8080
 strata-serve -n balanced           # print the install + serve commands for one model, run neither
+strata-serve --setup-only 06       # write that model's run config and stop
+strata-serve --verify [model...]   # every downloaded model: start it, wait for /health, stop it, next
 strata-serve --context 262144      # parameters live in the run config: --context --kv --vision --mtp --ple rebuild it
 ```
+
+What the wrapper holds to, on top of the launcher's defaults:
+
+- **A 128K floor.** every install carries `--context`, 131072 (128K) by default, and a smaller ask is refused rather
+  than written; a bigger one is accepted (`--context 262144` for the 256K runs).
+- **Complete weights only.** a row is READY when the file the plan fetches is there, matches the size the plan prints
+  (within 3%), and no `.incomplete` / `.part` is left under that folder. Otherwise it reads PARTIAL and the run is
+  refused before setup sees it: a truncated copy is what turns into `unsupported or truncated tensor` after 27 GB of
+  splitting, not at the moment the download stopped.
+- **No pictures.** every model is installed with `--vision no`, and a run config that still has vision on is rewritten
+  once instead of being served that way — which is also what lets `UD-Q6_K_XL` and `UD-Q8_K_XL` fit: with the vision
+  encoder resident they ran out of prefill buffers on a 16 GB card.
+- **Nothing to answer on start.** the serve is exec'd with stdin on `/dev/null`, so a question, if one is ever printed,
+  gets EOF instead of a prompt.
+- **`--verify`** is that check done for you: one model at a time, `/health` printed with model, context and images,
+  the engine stopped — including the case where it outlives the wrapper and keeps holding the card — then the next.
+  A model the card cannot hold is reported as such; only a real start failure counts as a failure.
 
 The config it writes is exactly the one a first `strata launch --model-path <folder>` writes
 (`strata-<family>-<model>.json` in `~/.local/share/strata/install`), produced by the same
@@ -394,6 +413,10 @@ difference is what the wrapper refuses to do: it never lets a serve start turn i
 setup read the files in place (a companion that is missing is switched off, not fetched), and a model whose shard is
 still downloading is refused with the `tail -f ~/models/fetch.log` that says when it will be there. Weights come only
 from `models/fetch-*.sh`.
+
+A trunk setup rejects is rebuilt rather than reported: the prepared files under
+`~/models/models/<family>/prepared/<MODEL>` and the pack under `~/models/packs/<family>-<model>` are both derived from
+the GGUF, so the wrapper drops them and runs the install once more when setup calls its own copy truncated.
 
 The first serve of a model does cut that model's prepared files once — the trunk view and the pack under the data
 folder (`~/models`), 27 GB for `UD-Q4_K_XL`, less for the GSQ quants — and every later serve of it only reads the run
