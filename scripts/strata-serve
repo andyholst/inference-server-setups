@@ -412,7 +412,9 @@ while [ $# -gt 0 ]; do
           if [ $# -gt 1 ]; then SERVE_ARGS+=("$2"); shift; fi ;;
       esac ;;
     *)
-      if [ -z "$SEL" ] && [ "$HAVE_OPT" -eq 0 ]; then SEL=$1; else SERVE_ARGS+=("$1"); fi ;;
+      # the first bare word is the model, wherever it sits: `--context 262144 07`
+      # and `07 --context 262144` have to mean the same thing
+      if [ -z "$SEL" ]; then SEL=$1; else SERVE_ARGS+=("$1"); fi ;;
   esac
   shift
 done
