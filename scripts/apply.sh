@@ -2,7 +2,9 @@
 # Copy this repository's setup files into place, with timestamped backups.
 #
 #   ./scripts/apply.sh --dry-run          show what would change, change nothing
-#   ./scripts/apply.sh                    copy the Strata launch presets + model run config
+#   ./scripts/apply.sh                    copy the launch presets, the model run configs,
+#                                         strata-serve into ~/bin and the download scripts
+#                                         + DOWNLOAD-COMMANDS.md into ~/models
 #   ./scripts/apply.sh --hermes           also add the model aliases to the Hermes profiles below
 #
 # Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
@@ -26,6 +28,9 @@ PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq3_s-256k-hermes-tuned.js
 CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
+BIN_DIR=$HOME/bin
+MODELS_DIR=$HOME/models
+DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh"
 
 copy() {   # copy <source> <target-dir>
   src=$1; dir=$2
@@ -45,6 +50,12 @@ for p in $PRESETS; do
 done
 for c in $CONFIGS; do
   copy "$ROOT/strata/model-configs/$c" "$CONFIG_DIR"
+done
+
+# the picker/service wrapper and the download scripts that fill ~/models
+copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
+for d in $DOWNLOADS; do
+  copy "$ROOT/models/$d" "$MODELS_DIR"
 done
 
 # one alias per preset: its name, the model id and the context that preset starts the server with
@@ -87,6 +98,9 @@ fi
 cat <<'NEXT'
 
 Next:
+  strata-serve                    # pick a model from ~/models, set up its run config, strata serve it
+  strata-serve --list             # what is in ~/models: complete, downloading, config written
+  strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
   strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui    # or the 256K one
   strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
   strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)

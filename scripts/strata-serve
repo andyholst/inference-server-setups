@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# strata-serve — pick one of the models downloaded into ~/models (the layout in
+# ~/models/DOWNLOAD-COMMANDS.md) and serve it with `strata serve`.
+#
+# How it works: for every model folder this keeps ONE default run config JSON —
+# the same file `strata launch --model-path <dir>` writes (setup.py --yes
+# --no-start --family F --model M --gguf-dir DIR) — under
+# ~/.local/share/strata/install/strata-<family>-<model>.json. Serving is
+# `strata serve --profile <that json>`, i.e. exactly what launch starts, without
+# launch's screens, tuning or monitor.
+#
+# `strata serve` itself never downloads a model: it runs a run config of
+# parameters. Those parameters are written here from the files already in
+# ~/models (setup.py --gguf-dir reads them in place; a missing companion file
+# is switched off, never fetched), plus the local prepared files setup cuts
+# under the data folder (the trunk view and the pack, here ~/models) — the same
+# work a first `strata launch --model-path` does, once per model.
+#
+# Usage:
+#   strata-serve                        pick a model from a list (fzf/gum/numbered)
+#   strata-serve <model> [serve flags]  start one directly, e.g.
+#                                       strata-serve gsq-rco-iq2_s --port 8080
+#   strata-serve --list                 show every model and whether it is ready
+#   strata-serve --refresh [model]      rebuild the default run config, then serve
+#   strata-serve --print-config <model> print the run config path and exit
+#   strata-serve -n <model>             print the commands this would run
+#
+# Extra flags after the model are handed to `strata serve` unchanged
+# (--host --port --parallel --batch-groups --max-queue --queue-timeout
+#  --offline --ready-file --shutdown-timeout --batch-telemetry ...).
+#
+# These belong to the run config's parameters, so they rebuild it before serving:
+#   --context N        e.g. 262144 (default: setup's own default for the model)
+#   --kv FORMAT        int8 | q4_0 | k8v4 | fp16 | fp8 | k8v8
+#   --vision W         off | on | gpu | cpu      --mtp W     on | off | auto
+#   --ple q4|q8        --loop on|off
+#
+# Settings (env or flags):
+#   STRATA_MODELS_ROOT  where the downloaded models live   (default ~/models)
+#   STRATA_DATA_DIR     Strata's data folder for the prepared files
+#                       (default: the models root, so packs/ and models/ sit
+#                        beside the downloads, as the wipe backup's configs did)
+#   STRATA_INSTALL_DIR  where the run configs live
+#                       (default ~/.local/share/strata/install)
+#   STRATA_SERVE_PICKER auto (fzf, then gum, then numbers) | fzf | gum | plain
+
+set -u
+
+PROG=${0##*/}
+MODELS_ROOT=${STRATA_MODELS_ROOT:-$HOME/models}
+DATA_DIR=${STRATA_DATA_DIR:-$MODELS_ROOT}
+INSTALL_DIR=${STRATA_INSTALL_DIR:-$HOME/.local/share/strata/install}
+
+# family | model (setup.py spelling) | kind | folder under $MODELS_ROOT | the
+# file that must be there for the model to be runnable (from DOWNLOAD-COMMANDS.md)
+# | extra setup arguments for that model (optional, e.g. the PLE table the
+# README symlinks into a .strata tier's folder)
+ENTRIES=(
+  "qwen4-35b-a3b|UD-Q4_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q4_k_xl|Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+  "qwen4-35b-a3b|UD-IQ4_XS|gguf|qwen4/qwen4-35b-a3b/ud-iq4_xs|Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+  "qwen4-35b-a3b|UD-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/ud-iq3_xxs|Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf"
+  "qwen4-35b-a3b|UD-Q5_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q5_k_xl|Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf"
+  "qwen4-35b-a3b|UD-Q6_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q6_k_xl|Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf"
+  "qwen4-35b-a3b|UD-Q8_K_XL|gguf|qwen4/qwen4-35b-a3b/ud-q8_k_xl|Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf"
+  "qwen4-35b-a3b|GSQ-RCO-IQ2_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq2_s|Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf"
+  "qwen4-35b-a3b|GSQ-RCO-Q2_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q2_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf"
+  "qwen4-35b-a3b|GSQ-RCO-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_xxs|Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+  "qwen4-35b-a3b|GSQ-RCO-IQ3_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact|Qwen4-35B-A3B-Compact.strata|--ple q8"
+  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced|Qwen4-35B-A3B-Balanced.strata|--ple q8"
+  "qwen4-35b-a3b|Ultra|strata|qwen4/qwen4-35b-a3b-strata/ultra|Qwen4-35B-A3B-Ultra.strata|--ple q8"
+  "inkling-2-mini|SQ-20|strata|inkling/inkling-2-mini/sq-20|Inkling-2-Mini-SQv2-20.strata"
+  "inkling-2-mini|SQ-15|strata|inkling/inkling-2-mini/sq-15|Inkling-2-Mini-SQ-15.strata"
+  "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata"
+  "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
+  "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf"
+)
+
+usage() { awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# The run config setup would write for this model.
+config_for() {  # family model
+  local family=$1 model=$2 want f name
+  want="$INSTALL_DIR/strata-$(lower "$family-$model").json"
+  if [ -f "$want" ]; then printf '%s\n' "$want"; return 0; fi
+  for f in "$INSTALL_DIR"/strata-*.json; do
+    [ -e "$f" ] || continue
+    name=$(jq -r '.model_name // empty' "$f" 2>/dev/null) || continue
+    [ -n "$name" ] || continue
+    case "$(lower "$name")" in
+      *"$(lower "$family")-$(lower "$model")"*) printf '%s\n' "$f"; return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# READY when the file the README fetches for this build is there and non-empty.
+model_state() {  # folder primary
+  local dir="$MODELS_ROOT/$1" file="$MODELS_ROOT/$1/$2"
+  if [ ! -d "$dir" ]; then printf 'absent'; return; fi
+  if [ -s "$file" ]; then printf 'ready'; return; fi
+  printf 'downloading'
+}
+
+row_line() {  # index
+  local i=$1 IFS='|' family model kind rel primary extra state tag cfg
+  read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+  state=$(model_state "$rel" "$primary")
+  tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
+  if config_for "$family" "$model" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
+  printf '%02d  %-11s  %-16s  %-7s  %-7s  %s\n' \
+    $((i + 1)) "${state^^}" "$model" "$tag" "$cfg" "$rel"
+}
+
+print_list() {
+  printf '%-4s %-11s %-16s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'FILES' 'CONFIG' 'FOLDER' 
+  local i
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
+  printf '\nmodels root %s\ndata folder %s\nrun configs %s\ndownloads still running: tail -f %s/fetch.log\n' \
+    "$MODELS_ROOT" "$DATA_DIR" "$INSTALL_DIR" "$MODELS_ROOT"
+}
+
+# Match a command-line selector against a model: exact model name, exact
+# "family/<folder>", exact folder name, or a unique substring of those.
+resolve_selector() {
+  local sel=$1 low hits=() i IFS='|' family model kind rel primary extra
+  low=$(lower "$sel")
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+    read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+    case "$low" in
+      "$(lower "$model")" | "$(lower "$family")/${rel##*/}" | "${rel##*/}") hits+=("$i") ;;
+    esac
+  done
+  if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
+  if [ ${#hits[@]} -gt 1 ]; then
+    # The same folder name under two families (ud-q4_k_xl exists for qwen4 and
+    # inkling): let a longer selector settle it.
+    :
+  else
+    for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+      read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+      case "$(lower "$family/$model/${rel##*/}")" in
+        *"$low"*) hits+=("$i") ;;
+      esac
+    done
+    if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
+  fi
+  if [ ${#hits[@]} -gt 1 ]; then
+    printf '%s: "%s" matches several models:\n' "$PROG" "$sel" >&2
+    local h; for h in "${hits[@]}"; do row_line "$h" >&2; done
+  else
+    printf '%s: no model matches "%s" (try --list)\n' "$PROG" "$sel" >&2
+  fi
+  return 1
+}
+
+choose_model() {
+  local lines=() out i picker=${STRATA_SERVE_PICKER:-auto}
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do lines+=("$(row_line "$i")"); done
+  if [ "$picker" = auto ] && [ -t 0 ] && command -v fzf >/dev/null 2>&1; then
+    out=$(printf '%s\n' "${lines[@]}" | fzf --reverse --height=100% --no-sort \
+      --prompt='strata serve > ' \
+      --header='ready = weights are here; downloading = wait for fetch-all.sh. Enter serves the picked model.')
+  elif [ "$picker" = auto ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    out=$(printf '%s\n' "${lines[@]}" | gum choose --header='Pick a model to serve:' --cursor.foreground=213)
+  elif [ -t 0 ]; then
+    printf '%s\n' "${lines[@]}" >&2
+    printf 'Model number: ' >&2
+    read -r out || return 1
+    out=$(printf '%s\n' "${lines[@]}" | grep -E "^0*${out//[^0-9]/}  " || true)
+  else
+    printf '%s: no terminal to pick a model in; name one (try --list)\n' "$PROG" >&2
+    return 1
+  fi
+  [ -n "$out" ] || return 1
+  printf '%s' "$((10#$(printf '%s' "$out" | grep -oE '^[0-9]+') - 1))"
+}
+
+ensure_config() {  # index
+  local i=$1 IFS='|' family model kind rel primary extra dir src cfg
+  read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+  dir="$MODELS_ROOT/$rel"
+  if cfg=$(config_for "$family" "$model"); then
+    printf '%s\n' "$cfg"; return 0
+  fi
+  src="$dir"
+  [ "$kind" = strata ] && src="$dir/$primary"
+  printf '==> writing the default run config (parameters only) for %s %s\n' "$family" "$model" >&2
+  printf '    weights are read from %s; nothing is downloaded (setup uses --gguf-dir, and a companion that is not there is switched off)\n' "$src" >&2
+  printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s%s\n' \
+    "$family" "$model" "$src" "$DATA_DIR" "${extra:+ $extra}" >&2
+  if ! strata install --yes --no-start --family "$family" --model "$model" \
+        --gguf-dir "$src" --data-dir "$DATA_DIR" $extra ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >&2; then
+    printf '%s: strata install failed for %s %s; nothing was started\n' "$PROG" "$family" "$model" >&2
+    return 1
+  fi
+  if cfg=$(config_for "$family" "$model"); then
+    printf '==> run config: %s\n' "$cfg" >&2
+    printf '%s\n' "$cfg"; return 0
+  fi
+  # The tag setup chose is not always <family>-<model>; take the config this
+  # install just wrote and check that it really is the model we asked for.
+  cfg=$(ls -t "$INSTALL_DIR"/strata-*.json 2>/dev/null | head -1)
+  if [ -n "$cfg" ] && jq -e --arg want "$(lower "$model")" \
+        '(.model_name // "") | ascii_downcase | contains($want)' "$cfg" >/dev/null 2>&1; then
+    printf '==> run config: %s\n' "$cfg" >&2
+    printf '%s\n' "$cfg"; return 0
+  fi
+  printf '%s: strata wrote no run config for %s %s under %s\n' \
+    "$PROG" "$family" "$model" "$INSTALL_DIR" >&2
+  return 1
+}
+
+# --- arguments -------------------------------------------------------------
+LIST=0 REFRESH=0 DRY=0 PRINT=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h | --help) usage; exit 0 ;;
+    -l | --list) LIST=1 ;;
+    --refresh) REFRESH=1 ;;
+    -n | --dry-run) DRY=1 ;;
+    --print-config) PRINT=1 ;;
+    --models-root) MODELS_ROOT=$2; shift ;;
+    --data-dir) DATA_DIR=$2; shift ;;
+    --install-dir) INSTALL_DIR=$2; shift ;;
+    # baked into the run config's parameters (regenerate with --refresh)
+    --context | --kv | --vision | --mtp | --ple | --loop)
+      GEN_ARGS+=("$1" "$2"); REFRESH=1; HAVE_OPT=1; shift ;;
+    --) shift; SERVE_ARGS+=("$@"); break ;;
+    -*)
+      HAVE_OPT=1; SERVE_ARGS+=("$1")
+      case "$1" in
+        --host | --port | --parallel | --batch-groups | --max-queue | --queue-timeout | \
+          --ready-file | --shutdown-timeout | --engine | --output)
+          if [ $# -gt 1 ]; then SERVE_ARGS+=("$2"); shift; fi ;;
+      esac ;;
+    *)
+      if [ -z "$SEL" ] && [ "$HAVE_OPT" -eq 0 ]; then SEL=$1; else SERVE_ARGS+=("$1"); fi ;;
+  esac
+  shift
+done
+
+command -v strata >/dev/null 2>&1 || { printf '%s: strata is not on PATH\n' "$PROG" >&2; exit 127; }
+[ -d "$MODELS_ROOT" ] || { printf '%s: no models folder at %s\n' "$PROG" "$MODELS_ROOT" >&2; exit 2; }
+
+if [ "$LIST" -eq 1 ] && [ -z "$SEL" ]; then print_list; exit 0; fi
+
+if [ -z "$SEL" ]; then
+  if [ "$LIST" -eq 1 ]; then print_list; fi
+  idx=$(choose_model) || exit 130
+else
+  idx=$(resolve_selector "$SEL") || exit 2
+fi
+
+IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA <<<"${ENTRIES[$idx]}"
+STATE=$(model_state "$REL" "$PRIMARY")
+
+if [ "$LIST" -eq 1 ]; then row_line "$idx"; exit 0; fi
+
+if [ "$PRINT" -eq 1 ]; then
+  cfg=$(config_for "$FAMILY" "$MODEL") && { printf '%s\n' "$cfg"; exit 0; }
+  printf '%s: %s %s has no run config yet (run without --print-config once)\n' "$PROG" "$FAMILY" "$MODEL" >&2
+  exit 2
+fi
+
+if [ "$REFRESH" -eq 1 ]; then
+  cfg=$(config_for "$FAMILY" "$MODEL") || cfg=''
+  if [ -n "$cfg" ]; then rm -f -- "$cfg"; fi
+fi
+
+if [ "$DRY" -eq 1 ]; then
+  src="$MODELS_ROOT/$REL"
+  [ "$KIND" = strata ] && src="$src/$PRIMARY"
+  printf 'strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s' \
+    "$FAMILY" "$MODEL" "$src" "$DATA_DIR"
+  [ -n "$EXTRA" ] && printf ' %s' "$EXTRA"
+  [ ${#GEN_ARGS[@]} -gt 0 ] && printf ' %q' "${GEN_ARGS[@]}"
+  printf '\n'
+  cfg=$(config_for "$FAMILY" "$MODEL") || cfg="<run config written by the install above>"
+  printf 'strata serve --profile %s' "$cfg"
+  [ ${#SERVE_ARGS[@]} -gt 0 ] && printf ' %q' "${SERVE_ARGS[@]}"
+  printf '\n'
+  [ "$STATE" = ready ] || printf '   (state: %s — not runnable yet)\n' "${STATE^^}"
+  exit 0
+fi
+
+if [ "$STATE" != ready ]; then
+  if [ "$STATE" = absent ]; then
+    printf '%s: %s is not downloaded yet (%s missing)\n' "$PROG" "$MODEL" "$MODELS_ROOT/$REL"
+  else
+    printf '%s: %s is still downloading (no %s in %s)\n' "$PROG" "$MODEL" "$PRIMARY" "$MODELS_ROOT/$REL"
+  fi
+  printf 'wait for it: tail -f %s/fetch.log\n' "$MODELS_ROOT" >&2
+  exit 2
+fi
+
+cfg=$(ensure_config "$idx") || exit 3
+
+printf '==> strata serve --profile %s %s\n' "$cfg" "${SERVE_ARGS[*]-}" >&2
+printf '    Ctrl-C stops the server.\n' >&2
+exec strata serve --profile "$cfg" ${SERVE_ARGS[@]+"${SERVE_ARGS[@]}"}

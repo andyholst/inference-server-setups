@@ -45,6 +45,13 @@ hermes/
   model-presets/strata-qwen4-iq2-s-256k.yaml              the same for the IQ2_S 256K preset (the one serving now)
 scripts/
   apply.sh                                                copies the files into place, with backups
+  strata-serve                                            lists the builds in ~/models, writes the picked
+                                                          model's default run config (parameters only, no
+                                                          download) and starts `strata serve --profile`
+models/
+  DOWNLOAD-COMMANDS.md                                    the download plan for ~/models: folder layout,
+                                                          sources and pinned revisions
+  fetch-qwen4.sh  fetch-inkling.sh  fetch-all.sh          the resumable chain those commands run
 ```
 
 There is no 256K tuning-preset record on purpose: the sweep measured at 131072, and `--spec 3` is carried into
@@ -348,7 +355,7 @@ done
 
 ```sh
 ./scripts/apply.sh --dry-run     # show what would change
-./scripts/apply.sh               # copy the presets + the model configs into place (timestamped backups)
+./scripts/apply.sh               # presets + model configs + strata-serve (~/bin) + the download scripts (~/models)
 ./scripts/apply.sh --hermes      # also add the model aliases to the Hermes profiles listed
 ```
 
@@ -365,6 +372,32 @@ strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui   # or the 256
 strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
 strata launch --preset "GSQ-RCO-IQ2_S 256K" --no-tui                 # the same at 262144 (serving now)
 ```
+
+## Serving any model in `~/models` from a menu
+
+`~/bin/strata-serve` (kept here as `scripts/strata-serve`) is the non-TUI counterpart of `strata launch`: it lists
+every build the download plan puts in `~/models`, and for the one you pick it writes that model's default run config
+and starts it with `strata serve --profile`.
+
+```sh
+strata-serve                       # picker (fzf, then gum, then numbers) -> default run config -> strata serve
+strata-serve --list                # STATE (ready / downloading / absent), the file it waits for, config written?
+strata-serve gsq-rco-iq2_s --port 8080
+strata-serve -n balanced           # print the install + serve commands for one model, run neither
+strata-serve --context 262144      # parameters live in the run config: --context --kv --vision --mtp --ple rebuild it
+```
+
+The config it writes is exactly the one a first `strata launch --model-path <folder>` writes
+(`strata-<family>-<model>.json` in `~/.local/share/strata/install`), produced by the same
+`setup.py --yes --no-start --family … --model … --gguf-dir …`, so the defaults are the launcher's defaults. The one
+difference is what the wrapper refuses to do: it never lets a serve start turn into a download. `--gguf-dir` makes
+setup read the files in place (a companion that is missing is switched off, not fetched), and a model whose shard is
+still downloading is refused with the `tail -f ~/models/fetch.log` that says when it will be there. Weights come only
+from `models/fetch-*.sh`.
+
+The first serve of a model does cut that model's prepared files once — the trunk view and the pack under the data
+folder (`~/models`), 27 GB for `UD-Q4_K_XL`, less for the GSQ quants — and every later serve of it only reads the run
+config.
 
 ## Using it from Hermes
 
