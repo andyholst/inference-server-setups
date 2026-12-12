@@ -136,17 +136,32 @@ config_newer_than() {  # marker-file
 }
 
 # READY when the file the README fetches for this build is there and non-empty.
-model_state() {  # folder primary
-  local dir="$MODELS_ROOT/$1" file="$MODELS_ROOT/$1/$2"
+# ready = the weight file is there, whole, and nothing is still arriving. The
+# download plan's own size is the yardstick: a truncated copy (an interrupted
+# hf run, a half-written file) is reported instead of being handed to setup,
+# which is where such a file turns into "unsupported or truncated tensor" much
+# later, after it has already split and packed 27 GB.
+model_state() {  # folder primary "quant label"
+  local dir="$MODELS_ROOT/$1" file="$MODELS_ROOT/$1/$2" label=${3:-}
+  local gb min actual
   if [ ! -d "$dir" ]; then printf 'absent'; return; fi
-  if [ -s "$file" ]; then printf 'ready'; return; fi
-  printf 'downloading'
+  if [ ! -e "$file" ] || [ ! -s "$file" ]; then printf 'downloading'; return; fi
+  if [ -n "$(find "$dir" \( -name '*.incomplete' -o -name '*.part' \) -print -quit 2>/dev/null)" ]; then
+    printf 'downloading'; return
+  fi
+  gb=$(printf '%s' "$label" | sed -nE 's/.* ([0-9]+(\.[0-9]+)?) GB.*/\1/p')
+  if [ -n "$gb" ]; then
+    min=$(awk -v g="$gb" 'BEGIN { printf "%d", g * 1000000000 * 0.97 }')
+    actual=$(stat -Lc %s "$file" 2>/dev/null || echo 0)
+    if [ "$actual" -lt "$min" ]; then printf 'partial'; return; fi
+  fi
+  printf 'ready'
 }
 
 row_line() {  # index
   local i=$1 IFS='|' family model kind rel primary extra quant state tag cfg
   read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
-  state=$(model_state "$rel" "$primary")
+  state=$(model_state "$rel" "$primary" "$quant")
   tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
   if config_for "$family" "$model" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
   printf '%02d  %-11s  %-16s  %-16s  %-7s  %-7s  %s\n' \
@@ -300,15 +315,39 @@ ensure_config() {  # index
   printf '    weights are read from %s; nothing is downloaded (setup uses --gguf-dir, and a companion that is not there is switched off)\n' "$src" >&2
   printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s --context %s%s\n' \
     "$family" "$model" "$src" "$DATA_DIR" "$CTX" "${extra:+ $extra}" >&2
-  local mark
+  local mark ilog retried=0 prep pack
   mark=$(mktemp "${TMPDIR:-/tmp}/strata-serve-XXXXXX") || mark=''
-  if ! strata install --yes --no-start --family "$family" --model "$model" \
-        --gguf-dir "$src" --data-dir "$DATA_DIR" --context "$CTX" $extra \
-        ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >&2; then
+  ilog=$(mktemp "${TMPDIR:-/tmp}/strata-install-XXXXXX") || ilog=/dev/null
+  prep="$DATA_DIR/models/$family/prepared/$model"
+  pack="$DATA_DIR/packs/$family-$(lower "$model")"
+  while :; do
+    if strata install --yes --no-start --family "$family" --model "$model" \
+          --gguf-dir "$src" --data-dir "$DATA_DIR" --context "$CTX" $extra \
+          ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >"$ilog" 2>&1; then
+      cat "$ilog" >&2
+      break
+    fi
+    cat "$ilog" >&2
+    # Setup splits the GGUF into a trunk and packs it itself. When it rejects its
+    # own prepared copy ("unsupported or truncated tensor"), the trunk is stale --
+    # left by an interrupted run, and reused because it is already on disk. Both
+    # folders are derived from the weights, so drop them and let it rebuild.
+    if [ "$retried" -eq 0 ] && grep -q 'unsupported or truncated tensor' "$ilog"; then
+      retried=1
+      printf '==> strata rejected its own prepared copy (%s)\n' \
+        "$(grep -o 'truncated tensor [^ ]*' "$ilog" | head -1)" >&2
+      printf '    dropping %s\n            %s\n    and installing once more; both are rebuilt from the GGUF\n' \
+        "$prep" "$pack" >&2
+      rm -rf -- "$prep" "$pack"
+      : >"$ilog"
+      continue
+    fi
     [ -n "$mark" ] && rm -f "$mark"
+    [ "$ilog" = /dev/null ] || rm -f "$ilog"
     printf '%s: strata install failed for %s %s; nothing was started\n' "$PROG" "$family" "$model" >&2
     return 1
-  fi
+  done
+  [ "$ilog" = /dev/null ] || rm -f "$ilog"
   if cfg=$(config_for "$family" "$model"); then
     [ -n "$mark" ] && rm -f "$mark"
     printf '==> run config: %s\n' "$cfg" >&2
@@ -400,7 +439,7 @@ else
 fi
 
 IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$idx]}"
-STATE=$(model_state "$REL" "$PRIMARY")
+STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
 
 if [ "$LIST" -eq 1 ]; then row_line "$idx"; exit 0; fi
 
@@ -432,11 +471,17 @@ if [ "$DRY" -eq 1 ]; then
 fi
 
 if [ "$STATE" != ready ]; then
-  if [ "$STATE" = absent ]; then
-    printf '%s: %s is not downloaded yet (%s missing)\n' "$PROG" "$MODEL" "$MODELS_ROOT/$REL"
-  else
-    printf '%s: %s is still downloading (no %s in %s)\n' "$PROG" "$MODEL" "$PRIMARY" "$MODELS_ROOT/$REL"
-  fi
+  case "$STATE" in
+    absent)
+      printf '%s: %s is not downloaded yet (%s missing)\n' "$PROG" "$MODEL" "$MODELS_ROOT/$REL" ;;
+    partial)
+      printf '%s: %s is only part of the way there: %s is %s bytes, the plan says %s\n' \
+        "$PROG" "$MODEL" "$PRIMARY" \
+        "$(stat -Lc %s "$MODELS_ROOT/$REL/$PRIMARY" 2>/dev/null || echo 0)" "$(printf '%s' "$QUANT" | sed -nE 's/.* ([0-9.]+ GB).*/\1/p')"
+      printf 'a truncated copy is not handed to setup; delete it and re-run the fetch script for this quant\n' ;;
+    *)
+      printf '%s: %s is still downloading (no complete %s in %s)\n' "$PROG" "$MODEL" "$PRIMARY" "$MODELS_ROOT/$REL" ;;
+  esac
   printf 'wait for it: tail -f %s/fetch.log\n' "$MODELS_ROOT" >&2
   exit 2
 fi
