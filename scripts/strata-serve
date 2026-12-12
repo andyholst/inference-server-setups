@@ -31,7 +31,8 @@
 #  --offline --ready-file --shutdown-timeout --batch-telemetry ...).
 #
 # These belong to the run config's parameters, so they rebuild it before serving:
-#   --context N        e.g. 262144 (default: setup's own default for the model)
+#   --context N        e.g. 262144 (default and floor: 131072 = 128K; a smaller
+#                      ask is refused, so every run config Hermes sees is >= 128K)
 #   --kv FORMAT        int8 | q4_0 | k8v4 | fp16 | fp8 | k8v8
 #   --vision W         off | on | gpu | cpu      --mtp W     on | off | auto
 #   --ple q4|q8        --loop on|off
@@ -297,12 +298,13 @@ ensure_config() {  # index
   [ "$kind" = strata ] && src="$dir/$primary"
   printf '==> writing the default run config (parameters only) for %s %s\n' "$family" "$model" >&2
   printf '    weights are read from %s; nothing is downloaded (setup uses --gguf-dir, and a companion that is not there is switched off)\n' "$src" >&2
-  printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s%s\n' \
-    "$family" "$model" "$src" "$DATA_DIR" "${extra:+ $extra}" >&2
+  printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s --context %s%s\n' \
+    "$family" "$model" "$src" "$DATA_DIR" "$CTX" "${extra:+ $extra}" >&2
   local mark
   mark=$(mktemp "${TMPDIR:-/tmp}/strata-serve-XXXXXX") || mark=''
   if ! strata install --yes --no-start --family "$family" --model "$model" \
-        --gguf-dir "$src" --data-dir "$DATA_DIR" $extra ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >&2; then
+        --gguf-dir "$src" --data-dir "$DATA_DIR" --context "$CTX" $extra \
+        ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >&2; then
     [ -n "$mark" ] && rm -f "$mark"
     printf '%s: strata install failed for %s %s; nothing was started\n' "$PROG" "$family" "$model" >&2
     return 1
@@ -362,6 +364,29 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# Every model serves with at least 128K of context, and the wrapper always says
+# so instead of leaning on setup's default: Hermes budgets against what the run
+# config asks for, so a smaller window is refused rather than written.
+MIN_CONTEXT=${STRATA_SERVE_MIN_CONTEXT:-131072}
+CTX=$MIN_CONTEXT
+if [ ${#GEN_ARGS[@]} -gt 0 ]; then
+  __gen=()
+  for ((i = 0; i < ${#GEN_ARGS[@]}; i++)); do
+    if [ "${GEN_ARGS[$i]}" = --context ] && [ $((i + 1)) -lt ${#GEN_ARGS[@]} ]; then
+      CTX=${GEN_ARGS[$((i + 1))]}; i=$((i + 1)); continue
+    fi
+    __gen+=("${GEN_ARGS[$i]}")
+  done
+  GEN_ARGS=("${__gen[@]}")
+fi
+case "$CTX" in
+  '' | *[!0-9]*) printf '%s: --context wants a number of tokens, got "%s"\n' "$PROG" "$CTX" >&2; exit 2 ;;
+esac
+if [ "$CTX" -lt "$MIN_CONTEXT" ]; then
+  printf '%s: --context %s is below the 131072 (128K) floor every model here serves at\n' "$PROG" "$CTX" >&2
+  exit 2
+fi
+
 command -v strata >/dev/null 2>&1 || { printf '%s: strata is not on PATH\n' "$PROG" >&2; exit 127; }
 [ -d "$MODELS_ROOT" ] || { printf '%s: no models folder at %s\n' "$PROG" "$MODELS_ROOT" >&2; exit 2; }
 
@@ -393,8 +418,8 @@ fi
 if [ "$DRY" -eq 1 ]; then
   src="$MODELS_ROOT/$REL"
   [ "$KIND" = strata ] && src="$src/$PRIMARY"
-  printf 'strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s' \
-    "$FAMILY" "$MODEL" "$src" "$DATA_DIR"
+  printf 'strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s --context %s' \
+    "$FAMILY" "$MODEL" "$src" "$DATA_DIR" "$CTX"
   [ -n "$EXTRA" ] && printf ' %s' "$EXTRA"
   [ ${#GEN_ARGS[@]} -gt 0 ] && printf ' %q' "${GEN_ARGS[@]}"
   printf '\n'
