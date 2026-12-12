@@ -24,7 +24,9 @@
   "--max-context",
   "262144",
   "--kv-resident",
-  "32768"
+  "32768",
+  "--suffix-draft",
+  "0"
  ],
  "cwd": "/home/asimov/.local/share/strata/components/control/0.1.78",
  "tokenizer": "/home/asimov/models/packs/qwen4-35b-a3b-gsq-rco-iq3_s/tokenizer",
@@ -53,7 +55,7 @@
   "min_p": 0.0,
   "presence_penalty": 1.5,
   "repetition_penalty": 1.1,
-  "penalty_last_n": 256
+  "penalty_last_n": 2048
  },
  "repeat_stop_tokens": 256,
  "reasoning_loop_recovery": "stop",
@@ -82,7 +84,9 @@
   "--max-context",
   "262144",
   "--kv-resident",
-  "32768"
+  "32768",
+  "--suffix-draft",
+  "0"
  ],
  "state_epoch": 1
 }

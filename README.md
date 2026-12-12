@@ -184,7 +184,8 @@ none, and requests naming no sampling fell through to the server's Qwen4 card de
 (`serve/server_parts/http_api.py`, `MODEL_CARD_SAMPLING["qwen4exp_q4_lite"]`) — thinking
 `temperature 1.0 / top_p 0.95 / top_k 20` with NO penalty, non-thinking `temperature 0.7 / top_p 0.8 / top_k 20 /
 presence_penalty 1.5`. An explicit `temperature: 0` stays greedy. A restart of a launch preset picks the block up;
-the 22:45 launch did.
+the 22:45 launch did. Both reads are the 2026-12-11 state: `penalty_last_n` is 2048 since 2026-12-12 (see
+"The penalty window has to be longer than the loop" below).
 
 ## Anti-repetition sampling
 
@@ -201,11 +202,14 @@ has `thinking: on, effort: high` — exactly the repeating setup. So the IQ3_S r
 ```json
 "sampling": {
   "temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
-  "presence_penalty": 1.5, "repetition_penalty": 1.1, "penalty_last_n": 256
+  "presence_penalty": 1.5, "repetition_penalty": 1.1, "penalty_last_n": 2048
 },
 "repeat_stop_tokens": 256,
-"reasoning_loop_recovery": "recover"
+"reasoning_loop_recovery": "stop"
 ```
+
+The engine also runs with `--suffix-draft 0` in `args` since 2026-12-12 (MTP is the only drafter; see the section
+below).
 
 `sampling` is the server's default for requests that name no sampling (request fields win; an explicit
 `temperature: 0` stays greedy, but the penalty fields still merge in). `repeat_stop_tokens` ends a reply that
@@ -226,6 +230,37 @@ All three Qwen4-35B-A3B installs on this host now carry it, at every context eac
 `.bak-20261211-225619` beside it; it applies the next time that model is launched). A model install that has
 `thinking: on` and no `sampling` block is exactly the repeating setup: it inherits the card defaults, which give
 thinking mode no penalty at all.
+
+### The penalty window has to be longer than the loop (2026-12-12)
+
+A loop that a 256-token window cannot see: **an agent replaying one tool call**. Measured on this host,
+`qwen4-35b-a3b-gsq-rco-iq2_s` at 262144, thinking on / effort high, MTP drafter on, `--suffix-draft` at its default:
+
+- One Hermes turn (session `local-ee8b475a…`, the llgenie sweep) issued the same compound `git`/`grep`/`gh`
+  command **54 times**, every reply exactly 833 tokens (≈180 thinking + the same tool-call JSON). The thinking text
+  was byte-identical across turns; the prompt grew 115k → 147k tokens with 100 % prompt-cache reuse, 318 requests
+  and every one of them logged `drafts accepted 758 of 759` (one 739/740).
+- The repeated block is ~650 tokens, and `penalty_last_n` was **256**: no token inside the block ever fell inside
+  the window, so `presence_penalty 1.5` and `repetition_penalty 1.1` had nothing to act on.
+- `repeat_stop_tokens: 256` cannot cover it either (see `serve/server_parts/base.py`): it ends a reply that repeats
+  **one token** 256 times in a row, not a multi-hundred-token passage.
+- The engine's own prompt-lookup drafting worked against the model: `--suffix-draft` (default 3) drafts "from an
+  earlier repeat of the last N+ tokens of context", and the log shows `suffix drafts: 69 windows, 758 of 759 drafts
+  accepted` on **every** request — the drafter was proposing the earlier copy of the block and the target accepted it.
+
+So all three Qwen4 run configs now carry `penalty_last_n: 2048` (a window comfortably longer than a tool-call block,
+still well inside one model file) and `--suffix-draft 0` in `args` (MTP stays the drafter; the suffix windows are
+gone). Verified on the restarted 256K server:
+
+- `GET /props` → `"repeat_last_n": 2048` (was 256), the rest of the block unchanged.
+- engine cmdline → `--suffix-draft 0 --spec 3 --spec-min-p 0.5 --max-context 262144`.
+- engine log on a fresh 300-token request: `132 generated … 222.7 tok/s, drafts accepted 66 of 119` — MTP drafting
+  still active, and no `suffix drafts:` line any more.
+
+`penalty_last_n` is a sampling default the server applies per request, so it took effect with the restart of the
+installed config, not with the client. The client side mattered too: the loop only ended when the turn died — the
+tool-loop guard had already stubbed 50 of the 54 calls as byte-identical and the model kept re-issuing them, which
+is a client-side limit, not something the engine can break.
 
 ## The 2026-12-11 loop, after the sampling block was in: `recover` is inert on Qwen4
 
