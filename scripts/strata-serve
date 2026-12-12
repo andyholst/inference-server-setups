@@ -80,20 +80,45 @@ usage() { awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
+# Where a run config can land: the install folder the terminal names, the data
+# folder, and the models root (setup writes beside whichever it is pointed at).
+config_dirs() {
+  local d seen=' '
+  for d in "$INSTALL_DIR" "$DATA_DIR" "$MODELS_ROOT"; do
+    case "$seen" in *" $d "*) continue ;; esac
+    seen="$seen$d "
+    [ -d "$d" ] && printf '%s\n' "$d"
+  done
+}
+
 # The run config setup would write for this model.
 config_for() {  # family model
-  local family=$1 model=$2 want f name
-  want="$INSTALL_DIR/strata-$(lower "$family-$model").json"
-  if [ -f "$want" ]; then printf '%s\n' "$want"; return 0; fi
-  for f in "$INSTALL_DIR"/strata-*.json; do
-    [ -e "$f" ] || continue
-    name=$(jq -r '.model_name // empty' "$f" 2>/dev/null) || continue
-    [ -n "$name" ] || continue
-    case "$(lower "$name")" in
-      *"$(lower "$family")-$(lower "$model")"*) printf '%s\n' "$f"; return 0 ;;
-    esac
-  done
+  local family=$1 model=$2 dir want f name
+  while IFS= read -r dir; do
+    want="$dir/strata-$(lower "$family-$model").json"
+    if [ -f "$want" ]; then printf '%s\n' "$want"; return 0; fi
+  done < <(config_dirs)
+  while IFS= read -r dir; do
+    for f in "$dir"/strata-*.json; do
+      [ -e "$f" ] || continue
+      case "$f" in *.shared-settings.json) continue ;; esac
+      name=$(jq -r '.model_name // empty' "$f" 2>/dev/null) || continue
+      [ -n "$name" ] || continue
+      case "$(lower "$name")" in
+        *"$(lower "$family")-$(lower "$model")"*) printf '%s\n' "$f"; return 0 ;;
+      esac
+    done
+  done < <(config_dirs)
   return 1
+}
+
+# The config an install just wrote, whatever tag setup gave it.
+config_newer_than() {  # marker-file
+  local dir f
+  while IFS= read -r dir; do
+    find "$dir" -maxdepth 1 -name 'strata-*.json' ! -name '*.shared-settings.json' \
+      -newer "$1" -printf '%T@ %p\n' 2>/dev/null
+  done < <(config_dirs) | sort -nr | head -1 | cut -d' ' -f2-
 }
 
 # READY when the file the README fetches for this build is there and non-empty.
@@ -191,20 +216,31 @@ ensure_config() {  # index
   printf '    weights are read from %s; nothing is downloaded (setup uses --gguf-dir, and a companion that is not there is switched off)\n' "$src" >&2
   printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s%s\n' \
     "$family" "$model" "$src" "$DATA_DIR" "${extra:+ $extra}" >&2
+  local mark
+  mark=$(mktemp "${TMPDIR:-/tmp}/strata-serve-XXXXXX") || mark=''
   if ! strata install --yes --no-start --family "$family" --model "$model" \
         --gguf-dir "$src" --data-dir "$DATA_DIR" $extra ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >&2; then
+    [ -n "$mark" ] && rm -f "$mark"
     printf '%s: strata install failed for %s %s; nothing was started\n' "$PROG" "$family" "$model" >&2
     return 1
   fi
   if cfg=$(config_for "$family" "$model"); then
+    [ -n "$mark" ] && rm -f "$mark"
     printf '==> run config: %s\n' "$cfg" >&2
     printf '%s\n' "$cfg"; return 0
   fi
-  # The tag setup chose is not always <family>-<model>; take the config this
-  # install just wrote and check that it really is the model we asked for.
-  cfg=$(ls -t "$INSTALL_DIR"/strata-*.json 2>/dev/null | head -1)
+  # The tag setup chose is not always <family>-<model>: take the config this
+  # install just wrote (newer than the marker) and confirm it names the model.
+  cfg=$([ -n "$mark" ] && config_newer_than "$mark")
+  [ -n "$mark" ] && rm -f "$mark"
   if [ -n "$cfg" ] && jq -e --arg want "$(lower "$model")" \
         '(.model_name // "") | ascii_downcase | contains($want)' "$cfg" >/dev/null 2>&1; then
+    printf '==> run config: %s\n' "$cfg" >&2
+    printf '%s\n' "$cfg"; return 0
+  fi
+  if [ -n "$cfg" ]; then
+    # a tag setup invented for this build (Inkling's SQv2 tiers): the only
+    # config written since the install started is the one it just made
     printf '==> run config: %s\n' "$cfg" >&2
     printf '%s\n' "$cfg"; return 0
   fi
