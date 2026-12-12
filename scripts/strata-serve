@@ -144,7 +144,7 @@ print_list() {
   local i
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
   printf '\nmodels root %s\ndata folder %s\nrun configs %s\ndownloads still running: tail -f %s/fetch.log\n' \
-    "$MODELS_ROOT" "$DATA_DIR" "$INSTALL_DIR" "$MODELS_ROOT"
+    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$MODELS_ROOT"
 }
 
 # Match a command-line selector against a model: exact model name, exact
