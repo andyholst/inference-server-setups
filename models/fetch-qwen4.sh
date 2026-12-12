@@ -39,18 +39,37 @@ echo "== GSQ-RCO-IQ3_XXS"; quant "$Q4/gsq-rco-iq3_xxs" x ISTA-DASLab/Qwen4-35B-A
 echo "== GSQ-RCO-IQ3_S"; quant "$Q4/gsq-rco-iq3_s" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf --revision $ISTA; link "$Q4/gsq-rco-iq3_s" $PLE_Q8
 
 echo "== Strata engine builds (.strata)"
-mkdir -p "$STRATA"
+SHARED=(Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
+LINKS=(Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
+mkdir -p "$STRATA/shared"
+# Every engine file lands as a real file, never as a link: a link sitting where
+# the download wants to write makes hf stat its own metadata through the link and
+# die with ELOOP ("Too many levels of symbolic links"), and a self-referential one
+# (X -> X, which the old multi-source `ln -sf` left in shared/) never resolves at
+# all. Clear the destination first, then download.
 for t in Compact Balanced Ultra; do
-  hf download strata-engine/Qwen4-35B-A3B-Strata "Qwen4-35B-A3B-$t.strata" --local-dir "$STRATA/$(echo $t | tr 'A-Z' 'a-z')"
+  d="$STRATA/$(echo $t | tr 'A-Z' 'a-z')"
+  mkdir -p "$d"
+  [ -L "$d/Qwen4-35B-A3B-$t.strata" ] && rm -f "$d/Qwen4-35B-A3B-$t.strata"
+  hf download strata-engine/Qwen4-35B-A3B-Strata "Qwen4-35B-A3B-$t.strata" --local-dir "$d"
 done
-hf download strata-engine/Qwen4-35B-A3B-Strata \
-  Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors \
-  --local-dir "$STRATA/shared"
-mv "$STRATA/shared/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
+for f in "${SHARED[@]}" "${LINKS[@]}"; do
+  [ -L "$STRATA/shared/$f" ] && rm -f "$STRATA/shared/$f"
+done
+hf download strata-engine/Qwen4-35B-A3B-Strata "${SHARED[@]}" --local-dir "$STRATA/shared"
+# the MTP file is published under a content-hashed name and used as MTP.strata
+if [ -f "$STRATA/shared/${SHARED[0]}" ] && [ ! -e "$STRATA/shared/Qwen4-35B-A3B-MTP.strata" ]; then
+  mv -f "$STRATA/shared/${SHARED[0]}" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
+fi
 for t in compact balanced ultra; do
-  ln -sf ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
-  ln -sf ../../qwen4-35b-a3b/shared/$PLE_Q8 "$STRATA/$t/"
-  ln -sf ../shared/Qwen4-35B-A3B-MTP.strata ../shared/Qwen4-35B-A3B-Vision.strata ../shared/Qwen4-35B-A3B-Loop.safetensors "$STRATA/$t/"
+  ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
+  ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$STRATA/$t/$PLE_Q8"
+  # setup looks the PLE table up as Qwen4-35B-A3B-PLE-Q8_0.gguf, but it is published
+  # as the last shard of the UD-Q6_K_XL GGUF: link the shard under that name too
+  ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$STRATA/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  for f in "${LINKS[@]}"; do
+    ln -sfn "../shared/$f" "$STRATA/$t/$f"
+  done
 done
 rm -rf "$STRATA"/*/.cache "$STRATA/shared/.cache" "$Q4"/*/.cache "$Q4/shared/.cache"
 echo "=== done ==="; du -sh "$Q4" "$STRATA"

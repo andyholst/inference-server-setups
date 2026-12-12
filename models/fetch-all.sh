@@ -154,6 +154,12 @@ dl() { # dl <label> <local-dir> <repo> <path...>
   local label=$1 dir=$2 repo=$3; shift 3
   if [ $# -eq 0 ]; then warn "no file resolved for $label — skipped"; FAIL=$((FAIL+1)); FAILED+=("$label"); return 1; fi
   [ "$MODE" = check ] || mkdir -p "$dir"
+  # a symlink in the destination makes hf stat its own metadata through the
+  # link (ELOOP); a self-link never resolves at all — clear it before writing
+  local f
+  for f in "$@"; do
+    [ -L "$dir/$f" ] && rm -f "$dir/$f"
+  done
   note "== $label"
   if ! hf download "$repo" "$@" --revision "${SHA[$repo]}" --local-dir "$dir" ${COMMON[@]+"${COMMON[@]}"} < /dev/null; then
     FAIL=$((FAIL+1)); FAILED+=("$label"); return 1
@@ -248,15 +254,24 @@ qwen4_strata() {
     dl "strata shared: $f" "$dir" "$STR_Q4" "$f"
   done
   [ -n "$mtp" ] && dl "strata shared: $mtp" "$dir" "$STR_Q4" "$mtp"
-  if [ "$MODE" != check ] && [ -n "$mtp" ]; then
+  if [ "$MODE" != check ] && [ -n "$mtp" ] && [ "$mtp" != Qwen4-35B-A3B-MTP.strata ]; then
     ln -sfn "$mtp" "$dir/Qwen4-35B-A3B-MTP.strata"     # stable name the loader uses
+  elif [ "$MODE" != check ] && [ "$(readlink "$dir/Qwen4-35B-A3B-MTP.strata" 2>/dev/null)" = Qwen4-35B-A3B-MTP.strata ]; then
+    rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
+    warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
   [ "$MODE" = check ] && return 0
   for t in compact balanced ultra; do
     ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
-    [ -n "$PLE_Q8" ] && ln -sf "../../qwen4-35b-a3b/shared/$PLE_Q8" "$STRATA/$t/"
-    ln -sf ../shared/Qwen4-35B-A3B-MTP.strata ../shared/Qwen4-35B-A3B-Vision.strata \
-           ../shared/Qwen4-35B-A3B-Loop.safetensors "$STRATA/$t/"
+    # the tiers read the PLE table from their own folder, under this exact name:
+    # setup asks for Qwen4-35B-A3B-PLE-Q8_0.gguf, while the table is published as
+    # the last shard of the UD-Q6_K_XL GGUF, so the shard is linked under both names
+    if [ -n "$PLE_Q8" ]; then
+      ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$STRATA/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+    fi
+    for f in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
+      ln -sfn "../shared/$f" "$STRATA/$t/$f"
+    done
   done
 }
 
@@ -323,7 +338,13 @@ for e in "${EXPECT[@]}"; do
 done
 if [ "$MODE" != check ]; then
   while IFS= read -r l; do
-    [ -e "$l" ] || { warn "broken symlink: ${l#$ROOT/}"; BAD=$((BAD+1)); }
+    [ -e "$l" ] && continue
+    t=$(readlink "$l" 2>/dev/null)
+    if [ "$t" = "$(basename "$l")" ]; then
+      warn "symlink loop (points at itself): ${l#$ROOT/} -> $t"; BAD=$((BAD+1))
+    else
+      warn "broken symlink: ${l#$ROOT/} -> ${t:-?}"; BAD=$((BAD+1))
+    fi
   done < <(find "$Q4" "$STRATA" "$INK" -type l 2>/dev/null)
 fi
 

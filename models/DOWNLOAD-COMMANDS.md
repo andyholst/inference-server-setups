@@ -66,13 +66,24 @@ hf download strata-engine/Qwen4-35B-A3B-Strata \
   --local-dir $STR/shared
 mv $STR/shared/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata $STR/shared/Qwen4-35B-A3B-MTP.strata
 for t in compact balanced ultra; do
-  ln -sf ../../qwen4-35b-a3b/shared/tokenizer $STR/$t/tokenizer
-  ln -sf ../../qwen4-35b-a3b/shared/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf $STR/$t/   # PLE Q8_0
-  ln -sf ../shared/Qwen4-35B-A3B-MTP.strata ../shared/Qwen4-35B-A3B-Vision.strata \
-          ../shared/Qwen4-35B-A3B-Loop.safetensors $STR/$t/
+  ln -sfn ../../qwen4-35b-a3b/shared/tokenizer $STR/$t/tokenizer
+  # the tier reads its PLE table from its own folder under this exact name, so the
+  # UD-Q6_K_XL last shard (the Q8_0 table) is linked under it; setup refuses to
+  # start a tier whose folder has no Qwen4-35B-A3B-PLE-Q8_0.gguf
+  ln -sfn ../../qwen4-35b-a3b/shared/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf \
+          $STR/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf
+  for f in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
+    ln -sfn ../shared/$f $STR/$t/$f
+  done
 done; rm -rf $STR/*/.cache $STR/shared/.cache
 ```
 Compact 11.5 / Balanced 22.6 / Ultra 28.1 GB; MTP 375 MB, Vision 893 MB, Loop 147 MB.
+
+Two traps in this section, both hit on 2026-12-12: never `ln -sf` a file onto itself (a plain
+`Qwen4-35B-A3B-MTP.strata -> Qwen4-35B-A3B-MTP.strata` link makes `hf download` fail with
+`OSError: [Errno 40] Too many levels of symbolic links` on its own metadata), and never leave a
+link where a download writes — clear the destination before `hf download`. `fetch-qwen4.sh` /
+`fetch-all.sh --only strata` do both and are the supported path.
 
 ## Inkling-2-Mini
 ```sh

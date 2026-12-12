@@ -37,7 +37,7 @@
 #                      ask is refused, so every run config Hermes sees is >= 128K)
 #   --kv FORMAT        int8 | q4_0 | k8v4 | fp16 | fp8 | k8v8
 #   --vision W         off | on | gpu | cpu      --mtp W     on | off | auto
-#   --ple q4|q8        --loop on|off
+#   --loop on|off      (the .strata builds carry their own PLE table)
 #
 # Settings (env or flags):
 #   STRATA_MODELS_ROOT  where the downloaded models live   (default ~/models)
@@ -71,9 +71,9 @@ ENTRIES=(
   "qwen4-35b-a3b|GSQ-RCO-Q2_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q2_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf||Q2_K_XL 14.5 GB"
   "qwen4-35b-a3b|GSQ-RCO-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_xxs|Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf||IQ3_XXS 15.5 GB"
   "qwen4-35b-a3b|GSQ-RCO-IQ3_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf||IQ3_S 16.6 GB"
-  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact|Qwen4-35B-A3B-Compact.strata|--ple q8|strata 11.5 GB"
-  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced|Qwen4-35B-A3B-Balanced.strata|--ple q8|strata 22.6 GB"
-  "qwen4-35b-a3b|Ultra|strata|qwen4/qwen4-35b-a3b-strata/ultra|Qwen4-35B-A3B-Ultra.strata|--ple q8|strata 28.1 GB"
+  "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact|Qwen4-35B-A3B-Compact.strata||strata 11.5 GB"
+  "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced|Qwen4-35B-A3B-Balanced.strata||strata 22.6 GB"
+  "qwen4-35b-a3b|Ultra|strata|qwen4/qwen4-35b-a3b-strata/ultra|Qwen4-35B-A3B-Ultra.strata||strata 28.1 GB"
   "inkling-2-mini|SQ-20|strata|inkling/inkling-2-mini/sq-20|Inkling-2-Mini-SQv2-20.strata||SQv2 19.4 GB"
   "inkling-2-mini|SQ-15|strata|inkling/inkling-2-mini/sq-15|Inkling-2-Mini-SQ-15.strata||SQ 14.3 GB"
   "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata||SQ 10.5 GB"
@@ -401,7 +401,7 @@ while [ $# -gt 0 ]; do
     --data-dir) DATA_DIR=$2; shift ;;
     --install-dir) INSTALL_DIR=$2; shift ;;
     # baked into the run config's parameters (regenerate with --refresh)
-    --context | --kv | --vision | --mtp | --ple | --loop)
+    --context | --kv | --vision | --mtp | --loop)
       GEN_ARGS+=("$1" "$2"); REFRESH=1; HAVE_OPT=1; shift ;;
     --) shift; SERVE_ARGS+=("$@"); break ;;
     -*)

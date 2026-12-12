@@ -379,7 +379,7 @@ strata-serve gsq-rco-iq2_s --port 8080
 strata-serve -n balanced           # print the install + serve commands for one model, run neither
 strata-serve --setup-only 06       # write that model's run config and stop
 strata-serve --verify [model...]   # every downloaded model: start it, wait for /health, stop it, next
-strata-serve --context 262144      # parameters live in the run config: --context --kv --vision --mtp --ple rebuild it
+strata-serve --context 262144      # parameters live in the run config: --context --kv --vision --mtp rebuild it
 ```
 
 What the wrapper holds to, on top of the launcher's defaults:
