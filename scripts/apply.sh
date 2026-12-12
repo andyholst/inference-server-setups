@@ -81,16 +81,13 @@ if [ "$HERMES" = 1 ]; then
     exit 0
   fi
   add_alias "" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
-  add_alias "" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
   add_alias "" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
-  add_alias "" strata-qwen4-iq2-s-256k qwen4-35b-a3b-gsq-rco-iq2_s 262144
-  # the short alias follows the IQ2_S preset that is serving now (the 256K one in this record)
+  # the short alias has to match the context the engine is actually serving; this
+  # record runs IQ2_S at 262144 (start it with: strata-serve --context 262144)
   add_alias "" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
   for p in $PROFILES; do
     add_alias "-p $p" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
-    add_alias "-p $p" strata-qwen4-iq3-s-256k qwen4-35b-a3b-gsq-rco-iq3_s 262144
     add_alias "-p $p" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
-    add_alias "-p $p" strata-qwen4-iq2-s-256k qwen4-35b-a3b-gsq-rco-iq2_s 262144
     add_alias "-p $p" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
   done
 fi
