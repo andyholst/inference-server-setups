@@ -24,6 +24,8 @@
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
 #   strata-serve --setup-only <model>   write the run config (parameters) and stop
+#   strata-serve --verify [model...]    start each downloaded model, wait for its
+#                                       /health, stop it, next (one at a time)
 #   strata-serve -n <model>             print the commands this would run
 #
 # Extra flags after the model are handed to `strata serve` unchanged
@@ -291,7 +293,15 @@ ensure_config() {  # index
   read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
   dir="$MODELS_ROOT/$rel"
   if cfg=$(config_for "$family" "$model"); then
-    printf '%s\n' "$cfg"; return 0
+    # every model here is served without pictures, so a config that still has
+    # them (written before this rule, or by setup on its own) is rewritten once
+    case "$(jq -r '.args | join(" ")' "$cfg" 2>/dev/null)" in
+      *"--vision no"*) printf '%s\n' "$cfg"; return 0 ;;
+      *--vision*)
+        printf '==> %s runs with pictures on; rewriting the run config without them\n' "$model" >&2
+        rm -f -- "$cfg" ;;
+      *) printf '%s\n' "$cfg"; return 0 ;;
+    esac
   fi
   repair_links "$dir"
   # setup plans from the RAM it can see; a memory-capped cgroup (a sandbox, a
@@ -313,7 +323,7 @@ ensure_config() {  # index
   [ "$kind" = strata ] && src="$dir/$primary"
   printf '==> writing the default run config (parameters only) for %s %s\n' "$family" "$model" >&2
   printf '    weights are read from %s; nothing is downloaded (setup uses --gguf-dir, and a companion that is not there is switched off)\n' "$src" >&2
-  printf '    strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s --context %s%s\n' \
+  printf '    strata install --yes --no-start --vision no --family %s --model %s --gguf-dir %s --data-dir %s --context %s%s\n' \
     "$family" "$model" "$src" "$DATA_DIR" "$CTX" "${extra:+ $extra}" >&2
   local mark ilog retried=0 prep pack
   mark=$(mktemp "${TMPDIR:-/tmp}/strata-serve-XXXXXX") || mark=''
@@ -321,7 +331,7 @@ ensure_config() {  # index
   prep="$DATA_DIR/models/$family/prepared/$model"
   pack="$DATA_DIR/packs/$family-$(lower "$model")"
   while :; do
-    if strata install --yes --no-start --family "$family" --model "$model" \
+    if strata install --yes --no-start --vision no --family "$family" --model "$model" \
           --gguf-dir "$src" --data-dir "$DATA_DIR" --context "$CTX" $extra \
           ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} >"$ilog" 2>&1; then
       cat "$ilog" >&2
@@ -374,7 +384,7 @@ ensure_config() {  # index
 }
 
 # --- arguments -------------------------------------------------------------
-LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=()
+LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 VERIFY=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=() VERIFY_SELS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
@@ -383,6 +393,10 @@ while [ $# -gt 0 ]; do
     -n | --dry-run) DRY=1 ;;
     --print-config) PRINT=1 ;;
     --setup-only) SETUP_ONLY=1 ;;
+    --verify)
+      VERIFY=1; shift
+      while [ $# -gt 0 ]; do VERIFY_SELS+=("$1"); shift; done
+      break ;;
     --models-root) MODELS_ROOT=$2; shift ;;
     --data-dir) DATA_DIR=$2; shift ;;
     --install-dir) INSTALL_DIR=$2; shift ;;
@@ -431,6 +445,81 @@ command -v strata >/dev/null 2>&1 || { printf '%s: strata is not on PATH\n' "$PR
 
 if [ "$LIST" -eq 1 ] && [ -z "$SEL" ]; then print_list; exit 0; fi
 
+# --verify: the same thing done by hand, one model at a time -- start it, wait
+# for /health, stop it, next. Only rows whose weights are complete take part.
+# A model the card cannot hold (out of memory) is reported, not a failure: this
+# asks whether the wrapper starts the right model with the right config.
+if [ "$VERIFY" -eq 1 ]; then
+  vidx=()
+  if [ ${#VERIFY_SELS[@]} -gt 0 ]; then
+    for s in "${VERIFY_SELS[@]}"; do
+      i=$(resolve_selector "$s") || exit 2
+      vidx+=("$i")
+    done
+  else
+    for ((i = 0; i < ${#ENTRIES[@]}; i++)); do vidx+=("$i"); done
+  fi
+  vport=${STRATA_SERVE_VERIFY_PORT:-8090}
+  vtimeout=${STRATA_SERVE_VERIFY_TIMEOUT:-240}
+  vfail=0
+  for i in "${vidx[@]}"; do
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
+    if [ "$STATE" != ready ]; then
+      printf 'row %02d  %-16s skipped (%s)\n' $((i + 1)) "$MODEL" "$STATE"
+      continue
+    fi
+    vport=$((vport + 1))
+    vlog=$(mktemp "${TMPDIR:-/tmp}/strata-verify-XXXXXX")
+    vt0=$(date +%s)
+    setsid "$0" "$((i + 1))" --host 127.0.0.1 --port "$vport" --offline >"$vlog" 2>&1 &
+    vpid=$!
+    vstate=timeout
+    for ((w = 0; w < vtimeout / 2; w++)); do
+      if curl -fsS --max-time 1 "http://127.0.0.1:$vport/health" >/dev/null 2>&1; then vstate=up; break; fi
+      kill -0 "$vpid" 2>/dev/null || { vstate=exited; break; }
+      sleep 2
+    done
+    vtook=$(( $(date +%s) - vt0 ))
+    case "$vstate" in
+      up)
+        vname=$(curl -sS --max-time 2 "http://127.0.0.1:$vport/health" 2>/dev/null \
+          | jq -r '.model + " context " + (.max_context|tostring) + (if .images then " images" else " no-images" end)' 2>/dev/null)
+        printf 'row %02d  %-16s up in %ss  %s\n' $((i + 1)) "$MODEL" "$vtook" "$vname" ;;
+      exited)
+        if grep -qiE 'out of memory|too little free vram|do not fit' "$vlog"; then
+          printf 'row %02d  %-16s not held by this card (%ss): %s\n' $((i + 1)) "$MODEL" "$vtook" \
+            "$(grep -iE 'out of memory|too little free vram' "$vlog" | tail -1 | cut -c1-90)"
+        else
+          vfail=$((vfail + 1))
+          printf 'row %02d  %-16s FAILED (%ss): %s\n' $((i + 1)) "$MODEL" "$vtook" \
+            "$(grep -iE 'error|traceback|unrecognized|missing|not there' "$vlog" | tail -2 | tr '\n' ' ' | cut -c1-150)"
+        fi ;;
+      *)
+        printf 'row %02d  %-16s still loading at %ss (stopped)\n' $((i + 1)) "$MODEL" "$vtook" ;;
+    esac
+    kill -TERM -- -"$(ps -o pgid= "$vpid" | tr -d ' ')" 2>/dev/null
+    # the engine sits in its own process group and can outlive the wrapper, still
+    # holding the card; name it by the pack it serves, ask, then insist
+    vpack="$DATA_DIR/packs/$FAMILY-$(lower "$MODEL")"
+    vkids=$(pgrep -f -- "--pack $vpack" 2>/dev/null)
+    [ -n "$vkids" ] && kill -TERM $vkids 2>/dev/null
+    for ((w = 0; w < 15; w++)); do
+      curl -fsS --max-time 1 "http://127.0.0.1:$vport/health" >/dev/null 2>&1 || break
+      sleep 1
+    done
+    if [ -n "$(pgrep -f -- "--pack $vpack" 2>/dev/null)" ]; then
+      pkill -KILL -f -- "--pack $vpack" 2>/dev/null
+      sleep 1
+    fi
+    [ -n "$(pgrep -f -- "--pack $vpack" 2>/dev/null)" ] && printf '   warning: an engine for %s is still running\n' "$MODEL"
+    sleep 2
+    rm -f "$vlog"
+  done
+  printf 'verified %d row(s); failures: %d\n' "${#vidx[@]}" "$vfail"
+  exit $((vfail > 0))
+fi
+
 if [ -z "$SEL" ]; then
   if [ "$LIST" -eq 1 ]; then print_list; fi
   idx=$(choose_model) || exit 130
@@ -457,7 +546,7 @@ fi
 if [ "$DRY" -eq 1 ]; then
   src="$MODELS_ROOT/$REL"
   [ "$KIND" = strata ] && src="$src/$PRIMARY"
-  printf 'strata install --yes --no-start --family %s --model %s --gguf-dir %s --data-dir %s --context %s' \
+  printf 'strata install --yes --no-start --vision no --family %s --model %s --gguf-dir %s --data-dir %s --context %s' \
     "$FAMILY" "$MODEL" "$src" "$DATA_DIR" "$CTX"
   [ -n "$EXTRA" ] && printf ' %s' "$EXTRA"
   [ ${#GEN_ARGS[@]} -gt 0 ] && printf ' %q' "${GEN_ARGS[@]}"
@@ -496,4 +585,6 @@ fi
 
 printf '==> strata serve --profile %s %s\n' "$cfg" "${SERVE_ARGS[*]-}" >&2
 printf '    Ctrl-C stops the server.\n' >&2
-exec strata serve --profile "$cfg" ${SERVE_ARGS[@]+"${SERVE_ARGS[@]}"}
+# stdin comes from /dev/null: the engine is never asked anything on start, so a
+# prompt can neither block a scripted start nor sit there waiting for an answer
+exec strata serve --profile "$cfg" ${SERVE_ARGS[@]+"${SERVE_ARGS[@]}"} < /dev/null
