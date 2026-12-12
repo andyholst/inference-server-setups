@@ -78,6 +78,17 @@ ENTRIES=(
   "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf||Q4_K_XL 17.6 GB"
 )
 
+# A row with the wrong number of fields would leak one of them into the setup
+# arguments (a new field, an empty extra left out), so check the shape once.
+for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+  IFS='|' read -r -a __fields <<<"${ENTRIES[$i]}"
+  if [ "${#__fields[@]}" -ne 7 ]; then
+    printf '%s: row %d has %d fields, want 7 (family|model|kind|folder|file|extras|quant)\n' \
+      "$PROG" $((i + 1)) "${#__fields[@]}" >&2
+    exit 9
+  fi
+done
+
 usage() { awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -260,8 +271,8 @@ repair_links() {  # dir
 }
 
 ensure_config() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra dir src cfg
-  read -r family model kind rel primary extra <<<"${ENTRIES[$i]}"
+  local i=$1 IFS='|' family model kind rel primary extra quant dir src cfg
+  read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
   dir="$MODELS_ROOT/$rel"
   if cfg=$(config_for "$family" "$model"); then
     printf '%s\n' "$cfg"; return 0
