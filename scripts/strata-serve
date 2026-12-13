@@ -80,9 +80,11 @@ ENTRIES=(
   "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf||IQ3_S 11.4 GB"
   "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf||Q4_K_XL 17.6 GB"
   # ".strata v3, QAT": the Compact and Balanced tiers re-trained on quantised-aware
-  # weights (published 2026-12-10, the v2 files unchanged). setup.py only accepts the
-  # model names Compact/Balanced/Ultra, so a v3 row serves the SAME id as its v2 row
-  # (qwen4-35b-a3b-compact / -balanced) and only swaps which file is loaded.
+  # weights (published 2026-12-10, the v2 files unchanged). setup.py only accepts
+  # the model names Compact/Balanced/Ultra, so these rows carry their own config
+  # tag, derived from the -v3 folder: the run config is strata-<family>-<model>-v3.json
+  # with model_name qwen4-35b-a3b-<model>-v3, derived from the tier's v2 config and
+  # never overwriting it. The server serves that id, and Hermes lists both v2 and v3.
   "qwen4-35b-a3b|Compact|strata|qwen4/qwen4-35b-a3b-strata/compact-v3|Qwen4-35B-A3B-Compact-v3.strata||strata-v3 QAT 15.3 GB"
   "qwen4-35b-a3b|Balanced|strata|qwen4/qwen4-35b-a3b-strata/balanced-v3|Qwen4-35B-A3B-Balanced-v3.strata||strata-v3 QAT 24.9 GB"
 )
@@ -113,11 +115,14 @@ config_dirs() {
   done
 }
 
-# The run config setup would write for this model.
-config_for() {  # family model
-  local family=$1 model=$2 dir want f name
+# The run config setup would write for this model. An optional third argument is
+# the config tag a versioned row carries (-v3): its config is then
+# strata-<family>-<model><tag>.json, a file of its own that never collides with
+# the tier's v2 config.
+config_for() {  # family model [config-tag]
+  local family=$1 model=$2 tag=${3:-} dir want f name lname needle suffix
   while IFS= read -r dir; do
-    want="$dir/strata-$(lower "$family-$model").json"
+    want="$dir/strata-$(lower "$family-$model$tag").json"
     if [ -f "$want" ]; then printf '%s\n' "$want"; return 0; fi
   done < <(config_dirs)
   while IFS= read -r dir; do
@@ -126,12 +131,29 @@ config_for() {  # family model
       case "$f" in *.shared-settings.json) continue ;; esac
       name=$(jq -r '.model_name // empty' "$f" 2>/dev/null) || continue
       [ -n "$name" ] || continue
-      case "$(lower "$name")" in
-        *"$(lower "$family")-$(lower "$model")"*) printf '%s\n' "$f"; return 0 ;;
+      lname=$(lower "$name"); needle=$(lower "$family-$model$tag")
+      case "$lname" in
+        *"$needle"*)
+          # an untagged lookup must not adopt a versioned config: the v3 build's
+          # config is a different model id, not this row's
+          if [ -z "$tag" ]; then
+            suffix=${lname#*"$needle"}
+            case "$suffix" in -v[0-9]*) continue ;; esac
+          fi
+          printf '%s\n' "$f"; return 0 ;;
       esac
     done
   done < <(config_dirs)
   return 1
+}
+
+# The config tag a row's run config carries: a versioned folder (compact-v3)
+# gives the row its own id (strata-qwen4-35b-a3b-compact-v3.json) instead of
+# sharing the tier's v2 config file.
+cfg_tag_for() {  # folder
+  case "${1##*/}" in
+    *-v[0-9]*) printf -- '-%s' "${1##*-}" ;;
+  esac
 }
 
 # The config an install just wrote, whatever tag setup gave it.
@@ -170,13 +192,15 @@ model_state() {  # folder primary "quant label"
 }
 
 row_line() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra quant state tag cfg
+  local i=$1 IFS='|' family model kind rel primary extra quant state tag cfg cfgtag disp
   read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
   state=$(model_state "$rel" "$primary" "$quant")
   tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
-  if config_for "$family" "$model" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
+  cfgtag=$(cfg_tag_for "$rel")
+  disp="$model$cfgtag"
+  if config_for "$family" "$model" "$cfgtag" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
   printf '%02d  %-11s  %-16s  %-16s  %-7s  %-7s  %s\n' \
-    $((i + 1)) "${state^^}" "$model" "$quant" "$tag" "$cfg" "$rel"
+    $((i + 1)) "${state^^}" "$disp" "$quant" "$tag" "$cfg" "$rel"
 }
 
 print_list() {
@@ -206,7 +230,7 @@ selector_names_row() {  # low-selector, key
 # Match a command-line selector against a model: exact model name, exact
 # "family/<folder>", exact folder name, or a unique substring of those.
 resolve_selector() {
-  local sel=$1 low hits=() i IFS='|' family model kind rel primary extra quant
+  local sel=$1 low hits=() fhits=() i IFS='|' family model kind rel primary extra quant
   case "$sel" in
     '' | *[!0-9]*) ;;
     *)
@@ -218,6 +242,15 @@ resolve_selector() {
       ;;
   esac
   low=$(lower "$sel")
+  # A selector that names a folder exactly picks that row first: "compact" is
+  # the v2 tier's folder, even though the v3 row's model name is also Compact.
+  # Only a single exact folder hit takes the shortcut (ud-q4_k_xl exists under
+  # two families and stays ambiguous).
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+    read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
+    [ "$low" = "$(lower "${rel##*/}")" ] && fhits+=("$i")
+  done
+  if [ ${#fhits[@]} -eq 1 ]; then printf '%s' "${fhits[0]}"; return 0; fi
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
     read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
     case "$low" in
@@ -297,22 +330,61 @@ repair_links() {  # dir
   return 0
 }
 
+# Copy an untagged run config under a versioned name and re-point it at the
+# versioned folder: model_name and log take the tag, --model the row's weight
+# file, --ple-gguf the same-named table beside it (the PLE table is shared, so
+# both folders link it to the same file). The tokenizer is family-level and
+# stays where the tier's config points. setup never writes these configs itself
+# (it only knows the tier names), so this derivation is the only way a v3 row
+# gets its own config.
+derive_versioned_config() {  # base new name dir primary
+  local base=$1 new=$2 name=$3 dir=$4 primary=$5
+  local mi pi oldple ple
+  mi=$(jq -r '.args | index("--model") // -1' "$base")
+  pi=$(jq -r '.args | index("--ple-gguf") // -1' "$base")
+  ple=''
+  if [ "$pi" -ge 0 ]; then
+    oldple=$(jq -r --argjson i "$pi" '.args[$i + 1] // ""' "$base")
+    [ -n "$oldple" ] && [ -e "$dir/${oldple##*/}" ] && ple="$dir/${oldple##*/}"
+  fi
+  jq --arg name "$name" --arg model "$dir/$primary" --arg ple "$ple" \
+     --arg log "$INSTALL_DIR/strata-$name.log" \
+     --argjson mi "$mi" --argjson pi "$pi" '
+    .model_name = $name | .log = $log |
+    (.args, .args_written) |= (
+      (if $mi >= 0 then .[$mi + 1] = $model else . end) |
+      (if $pi >= 0 and $ple != "" then .[$pi + 1] = $ple else . end)
+    )' "$base" >"$new" && jq -e . "$new" >/dev/null
+}
+
 ensure_config() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra quant dir src cfg
+  local i=$1 IFS='|' family model kind rel primary extra quant dir src cfg cfgtag base newcfg written
   read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
   dir="$MODELS_ROOT/$rel"
-  if cfg=$(config_for "$family" "$model"); then
+  cfgtag=$(cfg_tag_for "$rel")
+  if cfg=$(config_for "$family" "$model" "$cfgtag"); then
     # every model here is served without pictures, so a config that still has
     # them (written before this rule, or by setup on its own) is rewritten once
     case "$(jq -r '.args | join(" ")' "$cfg" 2>/dev/null)" in
       *"--vision no"*) printf '%s\n' "$cfg"; return 0 ;;
       *--vision*)
         printf '==> %s runs with pictures on; rewriting the run config without them\n' "$model" >&2
-        rm -f -- "$cfg" ;;
+        rm -f -- "$cfg"; cfg='' ;;
       *) printf '%s\n' "$cfg"; return 0 ;;
     esac
   fi
   repair_links "$dir"
+  # A versioned row (compact-v3) has its own run-config id: derive it from the
+  # tier's untagged config when it is not there yet. `strata install` cannot
+  # write it -- setup only knows Compact/Balanced/Ultra and would overwrite the
+  # v2 config under the same name, serving the v3 weights under the v2 id.
+  if [ -z "$cfg" ] && [ -n "$cfgtag" ] && base=$(config_for "$family" "$model"); then
+    newcfg="$INSTALL_DIR/strata-$(lower "$family-$model$cfgtag").json"
+    printf '==> %s: deriving the run config from %s (weights: %s/%s)\n' \
+      "$model" "$base" "$dir" "$primary" >&2
+    derive_versioned_config "$base" "$newcfg" "$(lower "$family-$model$cfgtag")" "$dir" "$primary" || return 1
+    printf '%s\n' "$newcfg"; return 0
+  fi
   # setup plans from the RAM it can see; a memory-capped cgroup (a sandbox, a
   # background job) reads as a small PC and yields a conservative config
   local cap
@@ -367,7 +439,20 @@ ensure_config() {  # index
     return 1
   done
   [ "$ilog" = /dev/null ] || rm -f "$ilog"
-  if cfg=$(config_for "$family" "$model"); then
+  # setup only knows the tier names, so it wrote the untagged config; for a
+  # versioned row move it to this row's tagged name before the lookups below
+  # can adopt it (or the v2 row would serve the v3 weights under the v2 id)
+  if [ -n "$cfgtag" ] && [ -n "$mark" ]; then
+    written=$(config_newer_than "$mark")
+    if [ -n "$written" ]; then
+      newcfg="$INSTALL_DIR/strata-$(lower "$family-$model$cfgtag").json"
+      printf '==> %s: tagging the run config setup wrote: %s -> %s\n' \
+        "$model" "$written" "$newcfg" >&2
+      derive_versioned_config "$written" "$newcfg" "$(lower "$family-$model$cfgtag")" "$dir" "$primary" || return 1
+      rm -f -- "$written"
+    fi
+  fi
+  if cfg=$(config_for "$family" "$model" "$cfgtag"); then
     [ -n "$mark" ] && rm -f "$mark"
     printf '==> run config: %s\n' "$cfg" >&2
     printf '%s\n' "$cfg"; return 0
@@ -475,9 +560,10 @@ if [ "$VERIFY" -eq 1 ]; then
   vfail=0
   for i in "${vidx[@]}"; do
     IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    vdisp="$MODEL$(cfg_tag_for "$REL")"
     STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
     if [ "$STATE" != ready ]; then
-      printf 'row %02d  %-16s skipped (%s)\n' $((i + 1)) "$MODEL" "$STATE"
+      printf 'row %02d  %-16s skipped (%s)\n' $((i + 1)) "$vdisp" "$STATE"
       continue
     fi
     vport=$((vport + 1))
@@ -496,18 +582,18 @@ if [ "$VERIFY" -eq 1 ]; then
       up)
         vname=$(curl -sS --max-time 2 "http://127.0.0.1:$vport/health" 2>/dev/null \
           | jq -r '.model + " context " + (.max_context|tostring) + (if .images then " images" else " no-images" end)' 2>/dev/null)
-        printf 'row %02d  %-16s up in %ss  %s\n' $((i + 1)) "$MODEL" "$vtook" "$vname" ;;
+        printf 'row %02d  %-16s up in %ss  %s\n' $((i + 1)) "$vdisp" "$vtook" "$vname" ;;
       exited)
         if grep -qiE 'out of memory|too little free vram|do not fit' "$vlog"; then
-          printf 'row %02d  %-16s not held by this card (%ss): %s\n' $((i + 1)) "$MODEL" "$vtook" \
+          printf 'row %02d  %-16s not held by this card (%ss): %s\n' $((i + 1)) "$vdisp" "$vtook" \
             "$(grep -iE 'out of memory|too little free vram' "$vlog" | tail -1 | cut -c1-90)"
         else
           vfail=$((vfail + 1))
-          printf 'row %02d  %-16s FAILED (%ss): %s\n' $((i + 1)) "$MODEL" "$vtook" \
+          printf 'row %02d  %-16s FAILED (%ss): %s\n' $((i + 1)) "$vdisp" "$vtook" \
             "$(grep -iE 'error|traceback|unrecognized|missing|not there' "$vlog" | tail -2 | tr '\n' ' ' | cut -c1-150)"
         fi ;;
       *)
-        printf 'row %02d  %-16s still loading at %ss (stopped)\n' $((i + 1)) "$MODEL" "$vtook" ;;
+        printf 'row %02d  %-16s still loading at %ss (stopped)\n' $((i + 1)) "$vdisp" "$vtook" ;;
     esac
     kill -TERM -- -"$(ps -o pgid= "$vpid" | tr -d ' ')" 2>/dev/null
     # the engine sits in its own process group and can outlive the wrapper, still
@@ -544,13 +630,13 @@ STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
 if [ "$LIST" -eq 1 ]; then row_line "$idx"; exit 0; fi
 
 if [ "$PRINT" -eq 1 ]; then
-  cfg=$(config_for "$FAMILY" "$MODEL") && { printf '%s\n' "$cfg"; exit 0; }
+  cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") && { printf '%s\n' "$cfg"; exit 0; }
   printf '%s: %s %s has no run config yet (run without --print-config once)\n' "$PROG" "$FAMILY" "$MODEL" >&2
   exit 2
 fi
 
 if [ "$REFRESH" -eq 1 ]; then
-  cfg=$(config_for "$FAMILY" "$MODEL") || cfg=''
+  cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg=''
   if [ -n "$cfg" ]; then rm -f -- "$cfg"; fi
 fi
 
@@ -562,7 +648,7 @@ if [ "$DRY" -eq 1 ]; then
   [ -n "$EXTRA" ] && printf ' %s' "$EXTRA"
   [ ${#GEN_ARGS[@]} -gt 0 ] && printf ' %q' "${GEN_ARGS[@]}"
   printf '\n'
-  cfg=$(config_for "$FAMILY" "$MODEL") || cfg="<run config written by the install above>"
+  cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg="<run config written by the install above>"
   printf 'strata serve --profile %s' "$cfg"
   [ ${#SERVE_ARGS[@]} -gt 0 ] && printf ' %q' "${SERVE_ARGS[@]}"
   printf '\n'
@@ -594,8 +680,28 @@ if [ "$SETUP_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+# One port serves one model. If the port is already taken, refuse to start a
+# server for a DIFFERENT model (requests would then be answered from the wrong
+# build), and treat the same model as already running.
+port=$(jq -r '.port // 8080' "$cfg")
+want=$(jq -r '.model_name // empty' "$cfg")
+served=$(curl -fsS --max-time 2 "http://127.0.0.1:$port/v1/models" 2>/dev/null \
+         | jq -r '.data[0].id // empty' 2>/dev/null) || served=
+if [ -n "$served" ]; then
+  if [ "$served" = "$want" ]; then
+    printf '%s: %s is already serving on :%s — nothing to start\n' "$PROG" "$want" "$port" >&2
+    exit 0
+  fi
+  printf '%s: port %s is serving %s, not %s — stop that server first, then run this again\n' \
+    "$PROG" "$port" "$served" "$want" >&2
+  exit 1
+fi
+
 printf '==> strata serve --profile %s %s\n' "$cfg" "${SERVE_ARGS[*]-}" >&2
 printf '    Ctrl-C stops the server.\n' >&2
 # stdin comes from /dev/null: the engine is never asked anything on start, so a
 # prompt can neither block a scripted start nor sit there waiting for an answer
-exec strata serve --profile "$cfg" ${SERVE_ARGS[@]+"${SERVE_ARGS[@]}"} < /dev/null
+# STRATA_STRICT_MODEL: a request whose model id is not the loaded config's is
+# refused (400) instead of being answered from whatever build is loaded -- the
+# v2 and v3 tiers of one family then cannot be confused at request time
+exec env STRATA_STRICT_MODEL=1 strata serve --profile "$cfg" ${SERVE_ARGS[@]+"${SERVE_ARGS[@]}"} < /dev/null

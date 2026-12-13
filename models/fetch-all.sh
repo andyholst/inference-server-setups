@@ -260,25 +260,27 @@ qwen4_strata() {
     rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
-  # v3 builds (".strata v3, QAT", published 2026-12 for Compact and Balanced): the
-  # same tier re-trained, so it gets its own folder — a row can then start either
-  # the v2 or the v3 artifact and setup does not have to guess which file to load
-  for t in compact balanced; do
-    case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
-    d="$STRATA/$t-v3"; f="Qwen4-35B-A3B-$C-v3.strata"
+  # Versioned builds ("<Tier>-vN.strata" — the 2026-12 QAT v3 Compact and
+  # Balanced, and any later version): whichever versioned tiers the repo
+  # publishes get their own folder (<tier>-vN), so a row can start either
+  # version and setup does not have to guess which file to load. The plain-tier
+  # loop above never matches these (its pattern has no -vN suffix), and a new
+  # version upstream is fetched without a script edit.
+  while read -r f; do
+    [ -n "$f" ] || continue
+    b=${f%.strata}                                    # Qwen4-35B-A3B-Compact-v3
+    v=${b##*-v}                                      # 3
+    t=$(echo "${b#Qwen4-35B-A3B-}" | sed 's/-v[0-9]*$//' | tr 'A-Z' 'a-z')   # compact
+    d="$STRATA/$t-v$v"
     [ "$MODE" = check ] || mkdir -p "$d"
-    if has_file "$STR_Q4" "$f"; then
-      dl "qwen4 strata $t-v3" "$d" "$STR_Q4" "$f"
-    else
-      warn "$f is not published - skipped"
-    fi
+    dl "qwen4 strata $t-v$v" "$d" "$STR_Q4" "$f" || continue
     [ "$MODE" = check ] && continue
     ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
     [ -n "$PLE_Q8" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
     for g in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
       ln -sfn "../shared/$g" "$d/$g"
     done
-  done
+  done < <(names_of "$STR_Q4" | grep -E '^Qwen4-35B-A3B-[A-Za-z0-9]+-v[0-9]+\.strata$' | sort)
   [ "$MODE" = check ] && return 0
   for t in compact balanced ultra; do
     ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
