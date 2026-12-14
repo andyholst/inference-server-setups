@@ -22,7 +22,7 @@
   "--spec",
   "2",
   "--max-context",
-  "262144",
+  "131072",
   "--kv-resident",
   "32768",
   "--suffix-draft",

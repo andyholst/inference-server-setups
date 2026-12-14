@@ -742,6 +742,16 @@ fi
 # server for a DIFFERENT model (requests would then be answered from the wrong
 # build), and treat the same model as already running.
 port=$(jq -r '.port // 8080' "$cfg")
+# An explicit --port on the wrapper's own command line is where the server will
+# listen, so it is what this guard has to look at; the run config's port is only the
+# default. Without this a test launch on :8201 was refused because :8080 (the config's
+# port) was busy with another build.
+for ((i = 0; i < ${#SERVE_ARGS[@]}; i++)); do
+  case "${SERVE_ARGS[$i]}" in
+    --port) [ $((i + 1)) -lt ${#SERVE_ARGS[@]} ] && port=${SERVE_ARGS[$((i + 1))]} ;;
+    --port=*) port=${SERVE_ARGS[$i]#--port=} ;;
+  esac
+done
 want=$(jq -r '.model_name // empty' "$cfg")
 served=$(curl -fsS --max-time 2 "http://127.0.0.1:$port/v1/models" 2>/dev/null \
          | jq -r '.data[0].id // empty' 2>/dev/null) || served=
