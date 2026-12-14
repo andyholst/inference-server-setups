@@ -21,6 +21,11 @@ PLE_IQ4NL=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
 PLE_Q5=Qwen4-35B-A3B-UD-Q5_K_XL-00002-of-00002.gguf
 PLE_Q8=Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 PLE_Q4=Qwen4-35B-A3B-PLE-Q4.gguf                 # low-RAM table, published whole in the strata repo
+# The tiers read their Q8_0 table from a file named Qwen4-35B-A3B-PLE-Q8_0.gguf, and
+# setup.py pins THAT file (21,760,423,792 B, sha d40e5a44). The UD-Q6_K_XL last shard
+# carries the same table inside a GGUF container 63,824 B larger with a different file
+# hash: usable (the engine loads it), but not what the pin names.
+PLE_Q8_STD=Qwen4-35B-A3B-PLE-Q8_0.gguf
 
 flat() { for d in "$1"/UD-*/; do [ -d "$d" ] && mv "$d"*.gguf "$1"/ && rmdir "$d"; done; }
 link() { q=$1; ple=$2
@@ -32,6 +37,7 @@ quant() { q=$1; shift; files=$1; shift   # quant <dir> <repo files...>
   mkdir -p "$q"; hf download "$@" --local-dir "$q"; flat "$q"; }
 
 echo "== shared: PLE Q8_0 (21.8 GB)"; hf download unsloth/Qwen4-35B-A3B-GGUF "UD-Q6_K_XL/$PLE_Q8" --revision $UNS --local-dir "$Q4/shared"; flat "$Q4/shared"
+echo "== shared: PLE-Q8_0 as the engine publishes it (21.8 GB)"; hf download strata-engine/Qwen4-35B-A3B-Strata "$PLE_Q8_STD" --revision $STR --local-dir "$Q4/shared"
 echo "== shared: PLE-Q4 (11.5 GB, low-RAM table)"; hf download strata-engine/Qwen4-35B-A3B-Strata "$PLE_Q4" --revision $STR --local-dir "$Q4/shared"
 echo "== GSQ-RCO-IQ2_S shard 1 (13.4 GB)"; quant "$Q4/gsq-rco-iq2_s" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf --revision $ISTA; link "$Q4/gsq-rco-iq2_s" $PLE_Q8
 echo "== shared: PLE IQ4_NL (11.5 GB)"; hf download unsloth/Qwen4-35B-A3B-GGUF "UD-Q4_K_XL/$PLE_IQ4NL" --revision $UNS --local-dir "$Q4/shared"; flat "$Q4/shared"
@@ -109,9 +115,11 @@ fi
 tier_links() { d=$1
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
   ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/$PLE_Q8"
-  # setup looks the PLE tables up under these names: the Q8_0 one is published as
-  # the last shard of the UD-Q6_K_XL GGUF, the low-RAM Q4 one is published whole
-  ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  # setup looks the PLE tables up under these names: the Q8_0 table under the name the
+  # engine pins, the low-RAM Q4 one under its own published name. The pin-named file is
+  # preferred; the UD-Q6_K_XL shard is the fallback for trees fetched before it existed.
+  if [ -f "$Q4/shared/$PLE_Q8_STD" ]; then ple_q8=$PLE_Q8_STD; else ple_q8=$PLE_Q8; fi
+  ln -sfn "../../qwen4-35b-a3b/shared/$ple_q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
   ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q4" "$d/Qwen4-35B-A3B-PLE-Q4.gguf"
   for f in "${LINKS[@]}"; do
     ln -sfn "../shared/$f" "$d/$f"

@@ -222,10 +222,11 @@ model_state() {  # folder primary "quant label"
   local gb min actual pinned gen
   if [ ! -d "$dir" ]; then printf 'absent'; return; fi
   if [ ! -e "$file" ] || [ ! -s "$file" ]; then printf 'downloading'; return; fi
-  # hf keeps resume markers next to the finished file; only one NEWER than the
-  # file means a download is still running (an interrupted run leaves old ones
-  # behind and they must not make a complete build look unfinished)
-  if [ -n "$(find "$dir" \( -name '*.incomplete' -o -name '*.part' \) -newer "$file" -print -quit 2>/dev/null)" ]; then
+  # hf keeps resume markers next to the finished file; a marker has to be both
+  # newer than the file AND touched in the last few minutes to mean a download is
+  # running -- a killed or abandoned run leaves markers behind, and those must not
+  # make a complete build look unfinished for good
+  if [ -n "$(find "$dir" \( -name '*.incomplete' -o -name '*.part' \) -newer "$file" -newermt '-10 minutes' -print -quit 2>/dev/null)" ]; then
     printf 'downloading'; return
   fi
   actual=$(stat -Lc %s "$file" 2>/dev/null || echo 0)

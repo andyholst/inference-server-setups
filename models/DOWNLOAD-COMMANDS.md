@@ -129,8 +129,12 @@ done; rm -rf $STRDIR/*/.cache $STRDIR/shared/.cache
 ```
 Compact 15.3 / Balanced 24.9 / Ultra 28.1 GB (the earlier Compact 11.5 / Balanced 22.6 GB are the
 FILES_V2 generation); MTP 375 MB, Vision 893 MB, Loop 147 MB. Every folder also needs the PLE table
-as `Qwen4-35B-A3B-PLE-Q8_0.gguf` — it is byte-identical to the last shard of the UD-Q6_K_XL GGUF,
-so linking that shard is the same thing without a 20 GiB download. The 41 GB `ngram/…-BF16.gguf`
+as `Qwen4-35B-A3B-PLE-Q8_0.gguf`. The engine publishes that table as a file of its own
+(21,760,423,792 B, sha d40e5a44) and pins it; the last shard of the UD-Q6_K_XL GGUF carries the
+same table inside a GGUF container that is 63,824 B larger with a different file hash. The shard
+loads (served Compact/Balanced/Ultra and every GSQ/UD build accept it), so a tree that has only the
+shard keeps working, but a pin-exact tree fetches the standalone file — `fetch-qwen4.sh` does, and
+links the shard only when the standalone is absent. The 41 GB `ngram/…-BF16.gguf`
 table is only read by the -ngram path: `WITH_NGRAM=1` in `fetch-qwen4.sh` fetches it.
 
 Sizes and sha256 that decide whether a file is current, read from the installed control component
