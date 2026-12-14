@@ -295,7 +295,10 @@ link_v3() { # <strata-folder>: the shared sidecars a tier folder loads beside it
   [ "$MODE" = check ] && return 0
   local d=$1 g
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
-  if [ -n "$PLE_Q8" ] && [ -e "$ROOT/qwen4/qwen4-35b-a3b/shared/$PLE_Q8" ]; then
+  # the pin-named standalone table wins; the UD-Q6_K_XL shard is only the fallback
+  if [ -n "${PLE_Q8_STD:-}" ] && [ -e "$ROOT/qwen4/qwen4-35b-a3b/shared/$PLE_Q8_STD" ]; then
+    ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8_STD" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  elif [ -n "$PLE_Q8" ] && [ -e "$ROOT/qwen4/qwen4-35b-a3b/shared/$PLE_Q8" ]; then
     ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
   fi
   [ -n "$PLE_Q4" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q4" "$d/Qwen4-35B-A3B-PLE-Q4.gguf"
@@ -359,12 +362,7 @@ qwen4_strata() {
     dl "strata shared: PLE Q8_0 (as published)" "$ROOT/qwen4/qwen4-35b-a3b/shared" "$STR_Q4" Qwen4-35B-A3B-PLE-Q8_0.gguf
     PLE_Q8_STD=Qwen4-35B-A3B-PLE-Q8_0.gguf
   fi
-  for t in compact balanced ultra; do
-    if [ -n "${PLE_Q8_STD:-}" ]; then
-      ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8_STD" "$STRATA/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf"
-    fi
-    link_v3 "$STRATA/$t"
-  done
+  for t in compact balanced ultra; do link_v3 "$STRATA/$t"; done
 }
 
 # ── Inkling-2-Mini ───────────────────────────────────────────────────────────
