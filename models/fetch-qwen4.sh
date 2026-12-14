@@ -6,10 +6,14 @@
 set -eu
 export HF_TOKEN=$(grep -m1 '^export HF_TOKEN=' "$HOME/.bashrc" | sed 's/^export HF_TOKEN="\{0,1\}\([^"]*\)"\{0,1\}$/\1/')
 hf() { uvx --from huggingface-hub hf "$@"; }
-UNS=3260a77d6f04ad2a5b227b1915b6a1d148140fad     # unsloth/Qwen4-35B-A3B-GGUF
+UNS=85a51187d937d87d799be9a10fa30732ee31432c     # unsloth/Qwen4-35B-A3B-GGUF (setup.py 0.1.80 pin)
 ISTA=5ad37d0645bfce69cab202c1077fad1243e25bed    # ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
 ABL=2f4456647037c838b232c4a935f0eb73d7739bc2     # SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
 UKIS=e7d39139c8de44ba535ae9b10c56bfa34870f160    # ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF
+# 0.1.80's HF_REVISION field is e45bb9529f2e6c3f4c2c91984926a3e1619f296d, which is a
+# revision of the BASE model Qwen/Qwen4-35B-A3B and only survives here in the MTP
+# file name; asking the strata repo for it 404s. The strata repo's own head 7075570a
+# serves the v3 tiers and the ptq MTP whose sizes and sha256 match setup.py's pins.
 STR=7075570aadec5c33168c9295521d032bc2b83c48     # strata-engine/Qwen4-35B-A3B-Strata
 Q4=$HOME/models/qwen4/qwen4-35b-a3b
 STRATA=$HOME/models/qwen4/qwen4-35b-a3b-strata
@@ -55,8 +59,18 @@ for n in IQ2_S Q2_K_XL IQ3_XXS IQ3_S; do
 done
 
 echo "== Strata engine builds (.strata)"
-SHARED=(Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
+# What setup.py 0.1.80 checks these files against, and why the names below look
+# odd: FILES pins the CURRENT generation by size and sha256 under the plain tier
+# names, while Compact and Balanced are published under a "-v3" REMOTE name that
+# REMOTE_NAMES maps onto the plain one, so the download has to be renamed after it
+# lands. FILES_V2 keeps the earlier generation, which setup still runs and offers
+# to update in place (old -> *.v2-old, new -> *.v3-update, then the plain name).
+MTP_REMOTE=Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata   # name carries the revision prefix
+MTP_BYTES=375226368
+SIDECARS=(Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
 LINKS=(Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
+tier_remote() { case $1 in Compact|Balanced) echo "Qwen4-35B-A3B-$1-v3.strata" ;; *) echo "Qwen4-35B-A3B-$1.strata" ;; esac; }
+tier_bytes() { case $1 in Compact) echo 15262613504 ;; Balanced) echo 24869666816 ;; *) echo 28078309376 ;; esac; }
 mkdir -p "$STRATA/shared"
 # Every engine file lands as a real file, never as a link: a link sitting where
 # the download wants to write makes hf stat its own metadata through the link and
@@ -64,18 +78,33 @@ mkdir -p "$STRATA/shared"
 # (X -> X, which the old multi-source `ln -sf` left in shared/) never resolves at
 # all. Clear the destination first, then download.
 for t in Compact Balanced Ultra; do
-  d="$STRATA/$(echo $t | tr 'A-Z' 'a-z')"
-  mkdir -p "$d"
-  [ -L "$d/Qwen4-35B-A3B-$t.strata" ] && rm -f "$d/Qwen4-35B-A3B-$t.strata"
-  hf download strata-engine/Qwen4-35B-A3B-Strata "Qwen4-35B-A3B-$t.strata" --revision $STR --local-dir "$d"
+  d="$STRATA/$(echo $t | tr 'A-Z' 'a-z')"; mkdir -p "$d"
+  dst="$d/Qwen4-35B-A3B-$t.strata"; remote=$(tier_remote "$t")
+  [ -L "$dst" ] && rm -f "$dst"
+  # an earlier generation sitting under the plain name is parked, not overwritten
+  if [ -f "$dst" ] && [ "$(stat -c %s "$dst")" != "$(tier_bytes "$t")" ]; then
+    mv -f "$dst" "$dst.v2-old"
+  fi
+  if [ ! -f "$dst" ]; then
+    hf download strata-engine/Qwen4-35B-A3B-Strata "$remote" --revision $STR --local-dir "$d"
+    [ "$remote" = "Qwen4-35B-A3B-$t.strata" ] || mv -f "$d/$remote" "$dst"
+  fi
 done
-for f in "${SHARED[@]}" "${LINKS[@]}"; do
+for f in "$MTP_REMOTE" "${SIDECARS[@]}"; do
   [ -L "$STRATA/shared/$f" ] && rm -f "$STRATA/shared/$f"
 done
-hf download strata-engine/Qwen4-35B-A3B-Strata "${SHARED[@]}" --revision $STR --local-dir "$STRATA/shared"
-# the MTP file is published under a content-hashed name and used as MTP.strata
-if [ -f "$STRATA/shared/${SHARED[0]}" ] && [ ! -e "$STRATA/shared/Qwen4-35B-A3B-MTP.strata" ]; then
-  mv -f "$STRATA/shared/${SHARED[0]}" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
+hf download strata-engine/Qwen4-35B-A3B-Strata "$MTP_REMOTE" "${SIDECARS[@]}" --revision $STR --local-dir "$STRATA/shared"
+# the tier folders link MTP under the plain name; a pre-0.1.80 MTP left there is an
+# earlier generation setup refetches by itself, so replace it rather than keep it
+if [ -f "$STRATA/shared/$MTP_REMOTE" ]; then
+  mv -f "$STRATA/shared/$MTP_REMOTE" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
+fi
+# The 41 GB ngram table is only read by the -ngram path, so it stays out of the
+# default run: WITH_NGRAM=1 fetches it.
+if [ "${WITH_NGRAM:-0}" = 1 ]; then
+  echo "== shared: ngram BF16 table (41 GB)"
+  hf download unsloth/Qwen4-35B-A3B-GGUF "ngram/Qwen4-35B-A3B-ngram-BF16.gguf" --revision $UNS --local-dir "$Q4/shared"
+  [ -d "$Q4/shared/ngram" ] && { mv -f "$Q4/shared/ngram/"*.gguf "$Q4/shared/"; rmdir "$Q4/shared/ngram"; }
 fi
 tier_links() { d=$1
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
@@ -89,17 +118,5 @@ tier_links() { d=$1
   done
 }
 for t in compact balanced ultra; do tier_links "$STRATA/$t"; done
-# v3 builds (".strata v3, QAT"): the same Compact/Balanced tier re-trained, in its
-# own folder so a run picks v2 or v3 explicitly (setup only knows the tier names).
-# The file keeps the remote -v3 name: strata-serve's rows point at it, and setup's
-# own update path would write those bytes over the tier's local name in place.
-for t in compact balanced; do
-  case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
-  d="$STRATA/$t-v3"; mkdir -p "$d"
-  f="Qwen4-35B-A3B-$C-v3.strata"
-  [ -L "$d/$f" ] && rm -f "$d/$f"
-  hf download strata-engine/Qwen4-35B-A3B-Strata "$f" --revision $STR --local-dir "$d"
-  tier_links "$d"
-done
 rm -rf "$STRATA"/*/.cache "$STRATA/shared/.cache" "$Q4"/*/.cache "$Q4/shared/.cache"
 echo "=== done ==="; du -sh "$Q4" "$STRATA"

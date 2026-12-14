@@ -14,7 +14,7 @@ Layout (one folder per quant, one shared folder per model, each runnable with `s
 ```
 ~/models/qwen4/qwen4-35b-a3b/<quant>/                  GGUF quants
 ~/models/qwen4/qwen4-35b-a3b/shared/                   tokenizer/ + mmproj-BF16.gguf + the 4 PLE tables
-~/models/qwen4/qwen4-35b-a3b-strata/<compact|balanced|ultra|compact-v3|balanced-v3>/
+~/models/qwen4/qwen4-35b-a3b-strata/<compact|balanced|ultra>/
 ~/models/inkling/inkling-2-mini/<build>/               sq-20 sq-15 sq-10 gsq-rco-iq3_s ud-q4_k_xl
 ~/models/inkling/inkling-2-mini/shared/                tokenizer + config + dflash2.safetensors
 ```
@@ -93,22 +93,26 @@ done
 ```sh
 STRDIR=$HOME/models/qwen4/qwen4-35b-a3b-strata; mkdir -p $STRDIR/compact $STRDIR/balanced $STRDIR/ultra
 S=7075570aadec5c33168c9295521d032bc2b83c48
-hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact.strata  --revision $S --local-dir $STRDIR/compact
-hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced.strata --revision $S --local-dir $STRDIR/balanced
+# setup.py 0.1.80 pins the CURRENT tiers as the v3 QAT bytes (Compact 15.3, Balanced 24.9 GB)
+# while the files are still published under a "-v3" name: REMOTE_NAMES maps that to the plain
+# local name, so download the -v3 remote and land it as the plain one. Ultra's remote name is
+# already plain and its bytes did not change. The earlier Compact/Balanced (11.5 / 22.6 GB) stay
+# in FILES_V2: setup still runs them and offers an in-place update (old -> *.v2-old,
+# new -> *.v3-update, then the plain name), so a folder holding one keeps working and needs no
+# second copy on disk.
+hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact-v3.strata  --revision $S --local-dir $STRDIR/compact
+mv $STRDIR/compact/Qwen4-35B-A3B-Compact-v3.strata  $STRDIR/compact/Qwen4-35B-A3B-Compact.strata
+hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced-v3.strata --revision $S --local-dir $STRDIR/balanced
+mv $STRDIR/balanced/Qwen4-35B-A3B-Balanced-v3.strata $STRDIR/balanced/Qwen4-35B-A3B-Balanced.strata
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Ultra.strata    --revision $S --local-dir $STRDIR/ultra
-# v3 builds (".strata v3, QAT", 2026-12): the Compact and Balanced tiers re-trained.
-# Same served model id as v2 (setup.py only accepts Compact/Balanced/Ultra), own folders
-# so a run picks v2 or v3 explicitly. No Ultra-v3 has been published. The file keeps the
-# remote -v3 name on purpose: scripts/strata-serve names it explicitly and derives the v3
-# config from the folder tag, while setup's own update path instead writes those bytes over
-# the tier's local name in place — so the separate folder has to stay off its discovery.
-hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact-v3.strata  --revision $S --local-dir $STRDIR/compact-v3
-hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced-v3.strata --revision $S --local-dir $STRDIR/balanced-v3
+# MTP is published under a name carrying the base-model revision and used as MTP.strata. The
+# pre-0.1.80 twin (Qwen4-35B-A3B-MTP.strata, an earlier co-trained sidecar, sha a88c15d2...) is
+# not current: setup refetches it by itself, so replace it rather than keep it.
 hf download strata-engine/Qwen4-35B-A3B-Strata \
   Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors \
   --revision $S --local-dir $STRDIR/shared
-mv $STRDIR/shared/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata $STRDIR/shared/Qwen4-35B-A3B-MTP.strata
-for t in compact balanced ultra compact-v3 balanced-v3; do
+mv -f $STRDIR/shared/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata $STRDIR/shared/Qwen4-35B-A3B-MTP.strata
+for t in compact balanced ultra; do
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer $STRDIR/$t/tokenizer
   # the tier reads its PLE table from its own folder under this exact name, so the
   # UD-Q6_K_XL last shard (the Q8_0 table) is linked under it; setup refuses to
@@ -123,10 +127,26 @@ for t in compact balanced ultra compact-v3 balanced-v3; do
   done
 done; rm -rf $STRDIR/*/.cache $STRDIR/shared/.cache
 ```
-Compact 11.5 / Balanced 22.6 / Ultra 28.1 GB (v3: Compact 15.3 / Balanced 24.9 GB); MTP 375 MB,
-Vision 893 MB, Loop 147 MB. Every folder also needs the PLE table as
-`Qwen4-35B-A3B-PLE-Q8_0.gguf` — it is byte-identical to the last shard of the UD-Q6_K_XL GGUF, so
-linking that shard is the same thing without a 20 GiB download.
+Compact 15.3 / Balanced 24.9 / Ultra 28.1 GB (the earlier Compact 11.5 / Balanced 22.6 GB are the
+FILES_V2 generation); MTP 375 MB, Vision 893 MB, Loop 147 MB. Every folder also needs the PLE table
+as `Qwen4-35B-A3B-PLE-Q8_0.gguf` — it is byte-identical to the last shard of the UD-Q6_K_XL GGUF,
+so linking that shard is the same thing without a 20 GiB download. The 41 GB `ngram/…-BF16.gguf`
+table is only read by the -ngram path: `WITH_NGRAM=1` in `fetch-qwen4.sh` fetches it.
+
+Sizes and sha256 that decide whether a file is current, read from the installed control component
+(`strata_control/qwen4_family.py` in `~/.local/share/strata/components/control/<version>/`):
+
+| file | current bytes | sha256 |
+|---|---|---|
+| Qwen4-35B-A3B-Compact.strata (v3) | 15,262,613,504 | 8719b8a8… |
+| Qwen4-35B-A3B-Balanced.strata (v3) | 24,869,666,816 | ee776ee9… |
+| Qwen4-35B-A3B-Ultra.strata | 28,078,309,376 | 63c6473c… |
+| Qwen4-35B-A3B-MTP.strata | 375,226,368 | 33251c4b… |
+| Qwen4-35B-A3B-Vision.strata | 893,190,144 | 950cf192… |
+| Qwen4-35B-A3B-Loop.safetensors | 147,355,424 | 072faae7… |
+
+`scripts/strata-serve --list` reads those same tables and reports a file that matches a FILES_V2 pin
+as `READY-V2` (runnable, update offered) instead of dressing an old tier up as the current one.
 
 Two traps in this section, both hit on 2026-12-12: never `ln -sf` a file onto itself (a plain
 `Qwen4-35B-A3B-MTP.strata -> Qwen4-35B-A3B-MTP.strata` link makes `hf download` fail with

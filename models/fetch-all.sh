@@ -84,7 +84,7 @@ UNS_INK=unsloth/Inkling-2-Mini-GGUF
 REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
-  3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  85a51187d937d87d799be9a10fa30732ee31432c
   5ad37d0645bfce69cab202c1077fad1243e25bed
   2f4456647037c838b232c4a935f0eb73d7739bc2
   e7d39139c8de44ba535ae9b10c56bfa34870f160
