@@ -345,7 +345,9 @@ qwen4_strata() {
       # downloaded into a side directory so it cannot land on the current pack, and
       # fetched directly rather than through dl(): the archive is not a file the
       # verify pass is supposed to see under its remote name
-      v2tmp="$p/.v2-fetch.$$"; mkdir -p "$v2tmp"
+      # staged one level up: a second artifact inside the tier folder makes the
+      # wrapper read that row as DOWNLOADING
+      v2tmp="$STRATA/.v2-stage"; mkdir -p "$v2tmp"
       note "== strata $t: earlier generation (v2)"
       if hf download "$STR_Q4" "Qwen4-35B-A3B-$t.strata" --revision "${SHA[$STR_Q4]}" --local-dir "$v2tmp" < /dev/null; then
         mv -f "$v2tmp/Qwen4-35B-A3B-$t.strata" "$p/Qwen4-35B-A3B-$t.strata.v2-old"
