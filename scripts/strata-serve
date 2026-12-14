@@ -161,6 +161,76 @@ pin_for() {  # file-name
   done
 }
 
+# ── launch presets ───────────────────────────────────────────────────────────
+# `strata launch --preset "<name>"` reads ~/.config/strata/launch-presets, so every
+# model this wrapper can serve needs a preset there for that path to start the same
+# thing the wrapper does: 128K, no pictures, and the engine flags the run config was
+# written with (the path-bearing ones stay out — a preset is not a config copy).
+PRESET_DIR=${STRATA_PRESET_DIR:-$HOME/.config/strata/launch-presets}
+preset_file() { printf '%s/%s-%s-128k.json\n' "$PRESET_DIR" "$1" "$(lower "$2")"; }
+
+# The preset's engine flags, derived from the run config's args: everything except the
+# paths (the launcher resolves those from family/model) and the context (a top-level
+# field). Sizes the config does not name are left out rather than guessed.
+preset_extra() {  # <run-config>  ->  {"context": N, "extra": {...}}
+  python3 - "$1" <<'PY' 2>/dev/null
+import json, sys
+PATHY = {"--pack", "--native", "--native-dense-gguf", "--ple-gguf", "--expert-profile",
+         "--model", "--tokenizer", "--data-dir", "--pack-path", "--engine-path"}
+CTX = {"--max-context", "--max-ctx", "--context"}
+args = json.load(open(sys.argv[1])).get("args", [])
+extra, ctx, i = {}, 131072, 0
+while i < len(args):
+    a = args[i]
+    if a in CTX:
+        ctx = int(args[i + 1]); i += 2; continue
+    if a in PATHY:
+        i += 2; continue
+    if a.startswith("--") and i + 1 < len(args) and not args[i + 1].startswith("--"):
+        extra[a] = args[i + 1]; i += 2; continue
+    if a.startswith("--"):
+        extra[a] = ""; i += 1; continue
+    i += 1
+print(json.dumps({"context": ctx, "extra": extra}))
+PY
+}
+
+# ensure_preset <family> <model> <cfg>: write the preset when it is not there yet
+ensure_preset() {
+  local f j ctx extra
+  f=$(preset_file "$1" "$2"); [ -e "$f" ] && return 0
+  [ -f "$3" ] || return 1
+  j=$(preset_extra "$3") || return 1
+  [ -n "$j" ] || return 1
+  ctx=$(printf '%s' "$j" | python3 -c 'import json,sys; print(json.load(sys.stdin)["context"])' 2>/dev/null) || return 1
+  extra=$(printf '%s' "$j" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["extra"]))' 2>/dev/null) || return 1
+  mkdir -p "$PRESET_DIR"
+  jq -n --arg fam "$1" --arg model "$2" --argjson ctx "${ctx:-131072}" --argjson extra "${extra:-{\}}" '{
+    access: "local", api_key: null, context: $ctx, created: null, custom_id: null,
+    custom_label: null, data_dir: null, dfly_model: null, draft_tokens: null,
+    draft_vocab: null, drafting: null, effort: null, engine_path: null, expert_skip: null,
+    expert_vram: null, extra: $extra, family: $fam, gpu_roles: null, gpus: null, kv: null,
+    last_used: null, listen: null, loop: null, model: $model, model_path: null, mtp: null,
+    name: (($fam + "-" + $model) | ascii_downcase) + " 128K", pack_path: null, parallel: null, ple: null, port: 8080,
+    ram_budget: null, resident_experts: false, schema: "strata.launch/1",
+    split_engine: null, thinking: null, tier: null, tune: "skip", tune_allow_small: false,
+    tuned_at: null, tuned_preset: null, turbo_ssd: false, vision: "off", vram_budget: null
+  }' >"$f" 2>/dev/null || { rm -f "$f"; return 1; }
+  printf '%s: wrote %s\n' "$PROG" "${f#"$HOME"/}" >&2
+}
+
+# preset_state <family> <model> <cfg> -> ok | missing | stale:<ctx> | no-config
+preset_state() {
+  local f ctx want
+  f=$(preset_file "$1" "$2")
+  [ -f "$3" ] || { printf 'no-config'; return; }
+  [ -f "$f" ] || { printf 'missing'; return; }
+  ctx=$(jq -r '.context // empty' "$f" 2>/dev/null)
+  want=$(preset_extra "$3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["context"])' 2>/dev/null)
+  [ -n "$want" ] && [ "$ctx" != "$want" ] && { printf 'stale:%s' "$ctx"; return; }
+  printf 'ok'
+}
+
 # The run config setup would write for this model. An optional third argument is
 # the config tag a versioned row carries (-v3): its config is then
 # strata-<family>-<model><tag>.json, a file of its own that never collides with
@@ -536,7 +606,7 @@ ensure_config() {  # index
 }
 
 # --- arguments -------------------------------------------------------------
-LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 VERIFY=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=() VERIFY_SELS=()
+LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 VERIFY=0 PRESETS=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=() VERIFY_SELS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
@@ -545,6 +615,7 @@ while [ $# -gt 0 ]; do
     -n | --dry-run) DRY=1 ;;
     --print-config) PRINT=1 ;;
     --setup-only) SETUP_ONLY=1 ;;
+    --presets) PRESETS=1 ;;
     --verify)
       VERIFY=1; shift
       while [ $# -gt 0 ]; do VERIFY_SELS+=("$1"); shift; done
@@ -675,6 +746,25 @@ if [ "$VERIFY" -eq 1 ]; then
   exit $((vfail > 0))
 fi
 
+# --presets: does every model this wrapper serves have its 128K launch preset, and does
+# the preset's context match the run config? Presets are what `strata launch --preset
+# "<name>"` starts, so a missing or stale one is a second path to the same model that
+# would start it differently.
+if [ "$PRESETS" -eq 1 ]; then
+  printf '#    MODEL                          PRESET                                STATE\n'
+  missing=0 noconfig=0
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg=''
+    st=$(preset_state "$FAMILY" "$MODEL" "${cfg:-/nonexistent}")
+    case $st in ok) ;; no-config) noconfig=$((noconfig + 1)) ;; *) missing=$((missing + 1)) ;; esac
+    printf '%02d  %-30s %-37s %s\n' $((i + 1)) "${MODEL}$(cfg_tag_for "$REL")" \
+      "$(basename "$(preset_file "$FAMILY" "$MODEL")")" "$st"
+  done
+  printf '\n%d row(s) missing a preset, %d without a run config to check against\n' "$missing" "${noconfig:-0}"
+  exit 0
+fi
+
 if [ -z "$SEL" ]; then
   if [ "$LIST" -eq 1 ]; then print_list; fi
   idx=$(choose_model) || exit 130
@@ -737,6 +827,11 @@ if [ "$SETUP_ONLY" -eq 1 ]; then
   printf '%s\n' "$cfg"
   exit 0
 fi
+
+# `strata launch --preset "<name>"` is the other way into the same model, so its 128K
+# preset has to exist and carry this run config's engine flags: write it from them the
+# first time and leave an existing one alone.
+ensure_preset "$FAMILY" "$MODEL" "$cfg" || true
 
 # One port serves one model. If the port is already taken, refuse to start a
 # server for a DIFFERENT model (requests would then be answered from the wrong

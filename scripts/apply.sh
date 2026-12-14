@@ -24,7 +24,7 @@ for arg in "$@"; do
   esac
 done
 
-PRESETS="gsq-rco-iq3_s-128k-hermes-tuned.json gsq-rco-iq2_s-128k.json"
+PRESETS=$(cd "$ROOT/strata/launch-presets" && ls *.json)   # one preset per served model
 CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
@@ -80,16 +80,23 @@ if [ "$HERMES" = 1 ]; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
-  add_alias "" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
-  add_alias "" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
-  # the short alias has to match the context the engine is actually serving; this
-  # record runs IQ2_S at 262144 (start it with: strata-serve --context 262144)
-  add_alias "" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
-  for p in $PROFILES; do
-    add_alias "-p $p" strata-qwen4-iq3-s-128k qwen4-35b-a3b-gsq-rco-iq3_s 131072
-    add_alias "-p $p" strata-qwen4-iq2-s-128k qwen4-35b-a3b-gsq-rco-iq2_s 131072
-    add_alias "-p $p" strata-qwen4-iq2-s      qwen4-35b-a3b-gsq-rco-iq2_s 262144
-  done
+  # one alias per preset, named the way the model id reads: qwen4-35b-a3b-<x> -> strata-<x>,
+  # inkling-2-mini-<x> -> strata-inkling-<x>, and the context the preset launches with
+  add_alias "" strata qwen4-35b-a3b-ud-iq3_xxs 131072
+  while IFS='|' read -r mid ctx; do
+    [ -n "$mid" ] || continue
+    case $mid in
+      qwen4-35b-a3b-*)   a=strata-${mid#qwen4-35b-a3b-} ;;
+      inkling-2-mini-*)  a=strata-inkling-${mid#inkling-2-mini-} ;;
+      *)                 a=strata-$mid ;;
+    esac
+    add_alias "" "$a" "$mid" "$ctx"
+    for p in $PROFILES; do add_alias "-p $p" "$a" "$mid" "$ctx"; done
+  done <<EOF
+$(cd "$ROOT/strata/launch-presets" && for f in *.json; do
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); f=d["family"]; print(f+"-"+d["model"].lower()+"|"+str(d.get("context") or 131072))' "$f"
+  done)
+EOF
 fi
 
 cat <<'NEXT'
@@ -100,9 +107,9 @@ Next:
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
   strata-serve --verify           # start each downloaded model, check /health, stop it, next
   # every model is written at >=128K context and without pictures (--vision no)
-  strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
-  strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
-  strata-serve --context 262144 gsq-rco-iq2_s    # 262144 instead: no preset needed
+  strata launch --preset "UD-IQ3_XXS 128K" --no-tui       # one preset per model, engine-derived
+  strata-serve --presets           # per row: is its 128K preset there, current, or missing?
+  strata-serve --context 262144 ud-iq3_xxs    # 262144 instead: no preset needed
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
   curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 
