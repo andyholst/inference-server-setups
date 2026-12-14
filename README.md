@@ -42,7 +42,9 @@ strata/
                                                          thinking budget; MTP drafter on)
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop
                                                          guards + thinking budget; MTP drafter on)
-  tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
+  tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     tuning-preset store record for the IQ3_S sweep (--spec 3);
+                                                         apply.sh installs it into ~/.config/strata/presets/<id>.json
+                                                         so `strata presets list` / `show` see it on the host
 hermes/
   model-presets/strata-aliases.yaml                       every alias the host carries (endpoint only, no sampling)
 scripts/
@@ -501,5 +503,9 @@ hermes -p <profile> -m strata-qwen4-iq3-s-128k
   answer (the server reserves answer room only from 1024 up).
 - The tuning preset (`tuning-presets/`) is a record; `strata presets effective` may report "the amount of memory
   changed" and defer it. The launch preset is what actually supplies `--spec 3`.
+- After a tuning run, store the exported record in the repo and sync it to the host store:
+  `strata presets export "<preset name>" > strata/tuning-presets/<slug>.json`, then `./scripts/apply.sh`
+  (writes `~/.config/strata/presets/<id>.json`) and commit the file. Launch presets are stored the same way:
+  `strata presets export` output under `strata/launch-presets/` is copied by the same script.
 - `--spec 3` changes draft behaviour, so answers can differ slightly from `--spec 8` (the tuner prints this as
   `placement`). That trade was accepted for the speed gain.

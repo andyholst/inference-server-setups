@@ -28,6 +28,7 @@ PRESETS=$(cd "$ROOT/strata/launch-presets" && ls *.json)   # one preset per serv
 CONFIGS="strata-qwen4-35b-a3b-gsq-rco-iq3_s.json strata-qwen4-35b-a3b-gsq-rco-iq2_s.json strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json"
 PRESET_DIR=$HOME/.config/strata/launch-presets
 CONFIG_DIR=$HOME/.local/share/strata/install
+TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.json per tuned preset
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
 DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh"
@@ -63,6 +64,46 @@ prune_backups() {   # prune_backups <dir>
 }
 prune_backups "$PRESET_DIR"
 prune_backups "$CONFIG_DIR"
+prune_backups "$TUNING_DIR"
+
+# tuning presets recorded by `strata tune auto` and stored in the repo: the store
+# reads them by <id>.json, so land each exported file under its own id
+if [ "$DRY" = 1 ]; then
+  for t in "$ROOT/strata/tuning-presets"/*.json; do
+    [ -e "$t" ] || continue
+    echo "would write: $t -> $TUNING_DIR/<id>.json"
+  done
+else
+  python3 - "$ROOT/strata/tuning-presets" "$TUNING_DIR" "$STAMP" <<'PY'
+import glob, json, os, re, shutil, sys
+src, d, stamp = sys.argv[1:4]
+os.makedirs(d, exist_ok=True)
+for p in sorted(glob.glob(os.path.join(src, "*.json"))):
+    try:
+        data = json.load(open(p))
+    except Exception as e:
+        print(f"skipping unreadable tuning preset {p}: {e}", file=sys.stderr)
+        continue
+    pid = data.get("id", "")
+    if data.get("schema") != "strata.preset/1" or not re.fullmatch(r"[0-9a-f]{32}", str(pid)):
+        print(f"skipping {p}: not a strata.preset/1 record with a 32-hex id", file=sys.stderr)
+        continue
+    dst = os.path.join(d, pid + ".json")
+    old = open(dst, "rb").read() if os.path.exists(dst) else None
+    new = open(p, "rb").read()
+    if old == new:
+        continue
+    if old is not None:
+        bak = dst + ".bak-" + stamp
+        shutil.copy2(dst, bak)
+        print("backup:", bak)
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(new)
+    os.replace(tmp, dst)
+    print("install:", os.path.basename(p), "->", dst)
+PY
+fi
 
 # every Qwen4 run config carries the anti-repetition sampling + loop guards (see
 # README); the engine writes new profiles without them, so seal every Qwen4 config
