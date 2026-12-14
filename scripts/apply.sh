@@ -52,6 +52,18 @@ for c in $CONFIGS; do
   copy "$ROOT/strata/model-configs/$c" "$CONFIG_DIR"
 done
 
+# every write leaves a *.bak-<stamp> copy behind (this script and the engine both do
+# it), so a season of applies buries the real files in identical backups: keep the
+# newest one per file and drop the rest
+prune_backups() {   # prune_backups <dir>
+  [ -d "$1" ] || return 0; [ "$DRY" = 1 ] && return 0
+  for stem in $(find "$1" -maxdepth 1 -name '*.bak-*' -printf '%f\n' | sed 's/\.bak-.*//' | sort -u); do
+    ls -1t "$1/$stem".bak-* 2>/dev/null | tail -n +2 | while read -r f; do rm -f "$f"; done
+  done
+}
+prune_backups "$PRESET_DIR"
+prune_backups "$CONFIG_DIR"
+
 # the picker/service wrapper and the download scripts that fill ~/models
 copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
 for d in $DOWNLOADS; do

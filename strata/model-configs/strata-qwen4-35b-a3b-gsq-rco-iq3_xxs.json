@@ -28,7 +28,7 @@
   "--suffix-draft",
   "0"
  ],
- "cwd": "/home/asimov/.local/share/strata/components/control/0.1.79",
+ "cwd": "/home/asimov/.local/share/strata/components/control/0.1.80",
  "tokenizer": "/home/asimov/models/packs/qwen4-35b-a3b-gsq-rco-iq3_xxs/tokenizer",
  "model_name": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
  "arch": "qwen4exp_q4_lite",
