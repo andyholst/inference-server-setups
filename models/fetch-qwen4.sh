@@ -96,6 +96,12 @@ for t in Compact Balanced Ultra; do
     [ "$remote" = "Qwen4-35B-A3B-$t.strata" ] || mv -f "$d/$remote" "$dst"
   fi
 done
+# a tier off its pin is a silent wrong-generation install (the plain remote name still
+# publishes the earlier 11.5/22.6 GB bytes), so report it instead of carrying on
+for t in Compact Balanced Ultra; do
+  d="$STRATA/$(echo $t | tr 'A-Z' 'a-z')"; cur=$(stat -c %s "$d/Qwen4-35B-A3B-$t.strata" 2>/dev/null || echo 0)
+  [ "$cur" = "$(tier_bytes "$t")" ] || echo "WARN: strata $t is $cur B, pin is $(tier_bytes "$t") B - re-fetch it" >&2
+done
 for f in "$MTP_REMOTE" "${SIDECARS[@]}"; do
   [ -L "$STRATA/shared/$f" ] && rm -f "$STRATA/shared/$f"
 done

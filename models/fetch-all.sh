@@ -331,6 +331,16 @@ qwen4_strata() {
       done
     fi
   done
+  # A tier that is not at its pin after the loop is a silent wrong-generation install:
+  # the plain remote name still publishes the earlier 11.5/22.6 GB bytes, so one stray
+  # download of it can land on top of the current file. Say so instead of moving on.
+  if [ "$MODE" != check ]; then
+    for t in Compact Balanced Ultra; do
+      p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
+      cur=$(stat -c %s "$p/Qwen4-35B-A3B-$t.strata" 2>/dev/null || echo 0)
+      [ "$cur" = "$(tier_bytes "$t")" ] || warn "strata $t is $cur B, pin is $(tier_bytes "$t") B - re-fetch it"
+    done
+  fi
   # auxiliary files: the MTP file is published with the base-model revision in its
   # name and is what setup.py pins; the plain Qwen4-35B-A3B-MTP.strata is the earlier
   # co-trained sidecar that setup refetches by itself, so it must not win here
