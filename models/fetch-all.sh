@@ -286,10 +286,10 @@ EOF
 # *.v2-old instead of letting setup find two artifacts in one folder.
 tier_remote() { case $1 in Compact|Balanced) printf 'Qwen4-35B-A3B-%s-v3.strata\n' "$1" ;; *) printf 'Qwen4-35B-A3B-%s.strata\n' "$1" ;; esac; }
 tier_bytes() { case $1 in Compact) echo 15262613504 ;; Balanced) echo 24869666816 ;; *) echo 28078309376 ;; esac; }
-adopt_tier() { # <dir> <plain-name>: park an earlier generation instead of overwriting it
-  local p=$1 f=$2 cur
+adopt_tier() { # <dir> <plain-name> <tier>: park an earlier generation, never overwrite
+  local p=$1 f=$2 t=$3 cur
   cur=$(stat -c %s "$p/$f" 2>/dev/null || echo 0)
-  [ "$cur" = "$(tier_bytes "$f")" ] || mv -f "$p/$f" "$p/$f.v2-old"
+  [ "$cur" = "$(tier_bytes "$t")" ] || mv -f "$p/$f" "$p/$f.v2-old"
 }
 link_v3() { # <strata-folder>: the shared sidecars a tier folder loads beside its pack
   [ "$MODE" = check ] && return 0
@@ -312,10 +312,21 @@ qwen4_strata() {
   for t in Compact Balanced Ultra; do
     f=Qwen4-35B-A3B-$t.strata; remote=$(tier_remote "$t"); p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
     has_file "$STR_Q4" "$remote" || { warn "$STR_Q4 does not ship $remote"; continue; }
+    # a tier already at the pinned size is done: fetching the -v3 remote name again
+    # would pull the same 15-25 GB over a complete file
+    if [ "$MODE" != check ] && [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
+      note "strata $t: already current"; continue
+    fi
     # the earlier generation under the plain name is parked, never overwritten
-    [ "$MODE" != check ] && adopt_tier "$p" "$f"
+    [ "$MODE" != check ] && adopt_tier "$p" "$f" "$t"
     dl "strata $t" "$p" "$STR_Q4" "$remote"
-    [ "$MODE" = check ] || [ "$remote" = "$f" ] || mv -f "$p/$remote" "$p/$f"
+    if [ "$MODE" != check ] && [ "$remote" != "$f" ]; then
+      mv -f "$p/$remote" "$p/$f"
+      # the size check has to look at the name the tiers use, not the remote one
+      for i in "${!EXPECT[@]}"; do
+        case ${EXPECT[$i]} in "$STR_Q4|$remote|"*) EXPECT[$i]="$STR_Q4|$remote|$p/$f" ;; esac
+      done
+    fi
   done
   # auxiliary files: the MTP file is published with the base-model revision in its
   # name and is what setup.py pins; the plain Qwen4-35B-A3B-MTP.strata is the earlier
@@ -329,6 +340,9 @@ qwen4_strata() {
   [ -n "$mtp" ] && dl "strata shared: $mtp" "$dir" "$STR_Q4" "$mtp"
   if [ "$MODE" != check ] && [ -n "$mtp" ] && [ "$mtp" != Qwen4-35B-A3B-MTP.strata ]; then
     mv -f "$dir/$mtp" "$dir/Qwen4-35B-A3B-MTP.strata"   # stable name the loader uses
+    for i in "${!EXPECT[@]}"; do
+      case ${EXPECT[$i]} in "$STR_Q4|$mtp|"*) EXPECT[$i]="$STR_Q4|$mtp|$dir/Qwen4-35B-A3B-MTP.strata" ;; esac
+    done
   elif [ "$MODE" != check ] && [ "$(readlink "$dir/Qwen4-35B-A3B-MTP.strata" 2>/dev/null)" = Qwen4-35B-A3B-MTP.strata ]; then
     rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
