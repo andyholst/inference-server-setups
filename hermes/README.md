@@ -9,15 +9,15 @@ omits them — Hermes included.
 
 ## Files
 
-| file | alias | context |
-|---|---|---|
-| `model-presets/strata-qwen4-iq3-s-128k.yaml` | `strata-qwen4-iq3-s-128k` | 131072 (what the server serves for the 128K preset) |
-| `model-presets/strata-qwen4-iq2-s-128k.yaml` | `strata-qwen4-iq2-s-128k` | 131072 (the IQ2_S + MTP server at the 128K preset) |
+`model-presets/strata-aliases.yaml` holds every alias the host carries — 24 of them, one per served build plus the
+short `strata` alias — with the model id, endpoint and 131072 context window. It is generated from a live
+`config.yaml`, so it records what an install leaves behind; `scripts/apply.sh` writes the same set by walking
+`strata/launch-presets/*.json` (one preset per served model, each with its own context), which is the source the
+aliases are derived from.
 
-The 256K fragments (`*-256k.yaml`, alias context 262144) were dropped on 2026-12-12 together with the 256K launch
-presets: a 262144 run is `strata-serve --context 262144`, which writes `--max-context 262144` into the installed run
-config, so nothing has to be shipped for it. The host's short alias `strata-qwen4-iq2-s` must meanwhile match whatever
-context the engine it points at is actually serving.
+There are no 256K fragments: a 262144 run is `strata-serve <row> --context 262144`, which writes
+`--max-context 262144` into the installed run config and into `args_written`, so nothing has to be shipped for it.
+An alias's `context_window` must match whatever context the engine it points at is actually serving.
 The README's "Using it from Hermes" has the per-profile command if another machine still disagrees with
 `/v1/models` → `max_model_len`.
 

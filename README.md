@@ -29,25 +29,42 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 
 ```
 strata/
-  launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the preset you launch (spec 3, andy's flags)
-  launch-presets/gsq-rco-iq2_s-128k.json                  the IQ2_S preset at 131072, stored as "GSQ-RCO-IQ2_S 128K"
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling, repeat_stop_tokens, reasoning_loop_recovery "stop", reasoning_budget_tokens 16384, --max-context 262144 as last written)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (same sampling + loop guards + thinking budget; MTP drafter on; --max-context 262144 as last written)
-  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop guards + thinking budget; MTP drafter on)
+  launch-presets/*.json                                  one 128K preset per served model (25): context 131072,
+                                                         vision off, and the engine flags that model's run config
+                                                         was written with. Name is "<model id> 128K" and the file
+                                                         is slug(name).json, which is how `strata launch --preset`
+                                                         looks one up. `strata-serve --presets` reports the ones
+                                                         whose context drifted from their run config.
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling, repeat_stop_tokens,
+                                                         reasoning_loop_recovery "stop", reasoning_budget_tokens
+                                                         16384, --max-context 131072 in args and args_written)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json   the IQ2_S installed config (same sampling + loop guards +
+                                                         thinking budget; MTP drafter on)
+  model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json  the IQ3_XXS installed config (same sampling + loop
+                                                         guards + thinking budget; MTP drafter on)
   tuning-presets/gsq-rco-iq3_s-128k-hermes-tuned.json     the tuning-preset store record (--spec 3)
 hermes/
-  model-presets/strata-qwen4-iq3-s-128k.yaml              config.yaml fragment (endpoint only, no sampling)
-  model-presets/strata-qwen4-iq2-s-128k.yaml              the same for the IQ2_S 128K preset
+  model-presets/strata-aliases.yaml                       every alias the host carries (endpoint only, no sampling)
 scripts/
-  apply.sh                                                copies the files into place, with backups
+  apply.sh                                                installs the presets, the run configs, the wrapper and
+                                                          the download scripts, then writes one Hermes alias per
+                                                          preset into every home; prunes its own backups
   strata-serve                                            lists the builds in ~/models, writes the picked
                                                           model's default run config (parameters only, no
-                                                          download) and starts `strata serve --profile`
+                                                          download), keeps its 128K preset current and starts
+                                                          `strata serve --profile`
 models/
   DOWNLOAD-COMMANDS.md                                    the download plan for ~/models: folder layout,
                                                           sources and pinned revisions
-  fetch-qwen4.sh  fetch-inkling.sh  fetch-all.sh          the resumable chain those commands run
+  fetch-qwen4.sh  fetch-inkling.sh  fetch-all.sh          the resumable chain those commands run; --check reports
+                                                          what is missing, WITH_V2=1 also keeps the earlier
+                                                          Compact/Balanced generation as *.v2-old
 ```
+
+The strata trees carry one generation per tier by default (Compact 15.3 GB, Balanced 24.9 GB, Ultra 28.1 GB — the
+`-v3` packs the 0.1.80 FILES table pins). `WITH_V2=1 ./fetch-all.sh` also fetches the earlier Compact (11.5 GB) and
+Balanced (22.6 GB) bytes and parks them as `*.v2-old`; Ultra never had one. They are archives, not served builds —
+the wrapper reads the plain names.
 
 There is no 256K tuning-preset record on purpose: the sweep measured at 131072, and `--spec 3` is carried into
 the 256K preset as a launch flag rather than copied into a tuning record that would claim a measurement never
