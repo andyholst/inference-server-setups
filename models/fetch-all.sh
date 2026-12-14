@@ -5,6 +5,12 @@
 #   Qwen4 Strata     ~/models/qwen4/qwen4-35b-a3b-strata/<tier>/      + shared/
 #   Inkling-2-Mini   ~/models/inkling/inkling-2-mini/<build>/         + shared/
 #
+#   SCOPE: Qwen4-35B-A3B and Inkling-2-Mini only — every build the engine's own
+#   table lists for those two families (QWEN4_FAMILIES / INKLING_FAMILIES in
+#   setup.py of the engine's terminal component).  Strata's other families
+#   (Qwen3.8-Flash-Next with its qwen/swift/coder/unsloth/gyro/nvfp4 entries,
+#   Qwen3.6-35B-A3B, Ornith, Hy4-Flash, Ling-3.2-Air) are out of scope by choice.
+#
 # HOW "LATEST" IS GUARANTEED
 #   Every run asks the HF API for the CURRENT revision of each repo and compares it
 #   with the revision recorded from the previous run (~/models/.revisions). Nothing is
@@ -68,16 +74,20 @@ hf() { # always the newest huggingface_hub CLI
 # ── repos ─────────────────────────────────────────────────────────────────────
 UNS_Q4=unsloth/Qwen4-35B-A3B-GGUF
 ISTA_Q4=ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
+ABL_Q4=SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
+UKIS_Q4=ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF
 STR_Q4=strata-engine/Qwen4-35B-A3B-Strata
 STR_INK=strata-engine/Inkling-2-Mini-Strata
 DF_INK=strata-engine/Inkling-2-Mini-DFlash2
 ISTA_INK=ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF
 UNS_INK=unsloth/Inkling-2-Mini-GGUF
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK")
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   3260a77d6f04ad2a5b227b1915b6a1d148140fad
   5ad37d0645bfce69cab202c1077fad1243e25bed
+  2f4456647037c838b232c4a935f0eb73d7739bc2
+  e7d39139c8de44ba535ae9b10c56bfa34870f160
   7075570aadec5c33168c9295521d032bc2b83c48
   5623ceb47d7a01db827460ce1c23e7818a75661b
   04ecd36faef74e696f0a7b6b3c119264442a6234
@@ -170,7 +180,7 @@ dl() { # dl <label> <local-dir> <repo> <path...>
 }
 
 # ── Qwen4 shared: tokenizer, projector, the three PLE tables ─────────────────
-PLE_IQ4NL=; PLE_Q5=; PLE_Q8=
+PLE_IQ4NL=; PLE_Q5=; PLE_Q8=; PLE_Q4=
 qwen4_shared() {
   local dir=$Q4/shared p
   [ "$MODE" = check ] || mkdir -p "$dir/tokenizer"
@@ -190,6 +200,15 @@ qwen4_shared() {
     adopt "$dir" "$ple"
     dl "qwen4 shared: PLE $q $(basename "$ple")" "$dir" "$UNS_Q4" "$ple"
   done
+
+  # the engine also pins a second, smaller PLE table (PLE-Q4, 11.5 GB) for rows
+  # that cannot afford the Q8_0 one; it is published whole in the strata repo
+  if has_file "$STR_Q4" Qwen4-35B-A3B-PLE-Q4.gguf; then
+    PLE_Q4=Qwen4-35B-A3B-PLE-Q4.gguf
+    dl "qwen4 shared: PLE-Q4 (low-RAM table)" "$dir" "$STR_Q4" "$PLE_Q4"
+  else
+    warn "$STR_Q4 no longer ships Qwen4-35B-A3B-PLE-Q4.gguf — low-RAM PLE table skipped"
+  fi
 }
 
 # ── Qwen4 quants: shard 1 per quant, symlinks to shared/ ─────────────────────
@@ -217,6 +236,7 @@ qwen4_quants() {
     link_q4 "$q" "$ple"
   done <<EOF
 UD-Q4_K_XL -
+UD-Q4_K_M -
 UD-IQ4_XS -
 UD-IQ3_XXS -
 UD-Q5_K_XL -
@@ -232,13 +252,46 @@ EOF
        "Qwen4-35B-A3B-GSQ-RCO-$name-00001-of-00002.gguf"
     link_q4 "$q" "$PLE_Q8"
   done
+  # SC117's refusal-free (abliterated) GSQ-RCO builds the engine lists
+  for name in IQ3_XXS IQ2_S; do
+    lc=$(echo "$name" | tr 'A-Z' 'a-z')
+    q=$Q4/gsq-rco-$lc-abliterated
+    f="Qwen4-35B-A3B-GSQ-RCO-$name-abliterated-00001-of-00002.gguf"
+    [ "$MODE" = check ] || mkdir -p "$q"
+    has_file "$ABL_Q4" "$f" || { warn "$ABL_Q4 no longer ships $f"; continue; }
+    adopt "$q" "$f"
+    dl "qwen4 gsq-rco-$lc-abliterated" "$q" "$ABL_Q4" "$f"
+    link_q4 "$q" "$PLE_Q8"
+  done
+  # UkisAI's Swift fine-tune of the same GSQ-RCO builds
+  for name in IQ2_S Q2_K_XL IQ3_XXS IQ3_S; do
+    lc=$(echo "$name" | tr 'A-Z' 'a-z')
+    q=$Q4/ukisai-gsq-rco-$lc
+    f="Swift-Qwen4-35B-A3B-GSQ-RCO-$name-00001-of-00002.gguf"
+    [ "$MODE" = check ] || mkdir -p "$q"
+    has_file "$UKIS_Q4" "$f" || { warn "$UKIS_Q4 no longer ships $f"; continue; }
+    adopt "$q" "$f"
+    dl "qwen4 ukisai-gsq-rco-$lc" "$q" "$UKIS_Q4" "$f"
+    link_q4 "$q" "$PLE_Q8"
+  done
 }
 
 # ── Qwen4 Strata engine builds ───────────────────────────────────────────────
+link_v3() { # <strata-folder>: the shared sidecars a tier folder loads beside its pack
+  [ "$MODE" = check ] && return 0
+  local d=$1 g
+  ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
+  [ -n "$PLE_Q8" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  [ -n "$PLE_Q4" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q4" "$d/Qwen4-35B-A3B-PLE-Q4.gguf"
+  for g in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
+    ln -sfn "../shared/$g" "$d/$g"
+  done
+}
 qwen4_strata() {
   local dir=$STRATA/shared t f mtp= p
   [ -z "$PLE_Q8" ] && PLE_Q8=$(basename "$(last_shard "$UNS_Q4" UD-Q6_K_XL)")
   [ -z "$PLE_Q8" ] && warn "could not resolve the Q8_0 PLE table name — strata tiers left without it"
+  [ -z "$PLE_Q4" ] && has_file "$STR_Q4" Qwen4-35B-A3B-PLE-Q4.gguf && PLE_Q4=Qwen4-35B-A3B-PLE-Q4.gguf
   [ "$MODE" = check ] || mkdir -p "$STRATA"/compact "$STRATA"/balanced "$STRATA"/ultra "$dir"
   for t in Compact Balanced Ultra; do
     f=Qwen4-35B-A3B-$t.strata
@@ -260,39 +313,32 @@ qwen4_strata() {
     rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
-  # Versioned builds ("<Tier>-vN.strata" — the 2026-12 QAT v3 Compact and
-  # Balanced, and any later version): whichever versioned tiers the repo
-  # publishes get their own folder (<tier>-vN), so a row can start either
-  # version and setup does not have to guess which file to load. The plain-tier
-  # loop above never matches these (its pattern has no -vN suffix), and a new
-  # version upstream is fetched without a script edit.
-  while read -r f; do
-    [ -n "$f" ] || continue
-    b=${f%.strata}                                    # Qwen4-35B-A3B-Compact-v3
-    v=${b##*-v}                                      # 3
-    t=$(echo "${b#Qwen4-35B-A3B-}" | sed 's/-v[0-9]*$//' | tr 'A-Z' 'a-z')   # compact
-    d="$STRATA/$t-v$v"
+  # v3 builds (".strata v3, QAT", published 2026-12 for Compact and Balanced): the
+  # same tier re-trained, so it gets its own folder and a row can start either the
+  # v2 or the v3 artifact.  The file keeps the remote -v3 name on purpose: this
+  # repo's strata-serve rows name it explicitly (--model <dir>/Qwen4-35B-A3B-<T>-v3
+  # .strata) and the v3 config is derived from the folder tag.  setup's own update
+  # path is the other way round — it fetches that -v3 remote name and writes it
+  # over the tier's local name in place — so a folder holding both artifacts has to
+  # stay off setup's auto-discovery, which the -v3 name does.
+  for t in compact balanced; do
+    case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
+    d="$STRATA/$t-v3"; f="Qwen4-35B-A3B-$C-v3.strata"
     [ "$MODE" = check ] || mkdir -p "$d"
-    dl "qwen4 strata $t-v$v" "$d" "$STR_Q4" "$f" || continue
-    [ "$MODE" = check ] && continue
-    ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
-    [ -n "$PLE_Q8" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
-    for g in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
-      ln -sfn "../shared/$g" "$d/$g"
-    done
-  done < <(names_of "$STR_Q4" | grep -E '^Qwen4-35B-A3B-[A-Za-z0-9]+-v[0-9]+\.strata$' | sort)
-  [ "$MODE" = check ] && return 0
-  for t in compact balanced ultra; do
-    ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$STRATA/$t/tokenizer"
-    # the tiers read the PLE table from their own folder, under this exact name:
-    # setup asks for Qwen4-35B-A3B-PLE-Q8_0.gguf, while the table is published as
-    # the last shard of the UD-Q6_K_XL GGUF, so the shard is linked under both names
-    if [ -n "$PLE_Q8" ]; then
-      ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$STRATA/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+    if has_file "$STR_Q4" "$f"; then
+      dl "qwen4 strata $t-v3" "$d" "$STR_Q4" "$f"
+    else
+      warn "$f is not published - skipped"
     fi
-    for f in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
-      ln -sfn "../shared/$f" "$STRATA/$t/$f"
-    done
+    link_v3 "$d"
+  done
+  [ "$MODE" = check ] && return 0
+  # the tiers read the PLE table from their own folder, under this exact name:
+  # setup asks for Qwen4-35B-A3B-PLE-Q8_0.gguf, while the table is published as
+  # the last shard of the UD-Q6_K_XL GGUF, so the shard is linked under both names.
+  # The low-RAM PLE-Q4 table (published whole in the strata repo) is linked too.
+  for t in compact balanced ultra; do
+    link_v3 "$STRATA/$t"
   done
 }
 
@@ -310,8 +356,17 @@ inkling() {
   mapfile -t tok < <(names_of "$STR_INK" | grep -Ex 'tokenizer\.json|tokenizer_config\.json|chat_template\.jinja|config\.json|special_tokens_map\.json')
   [ ${#tok[@]} -gt 0 ] && dl "inkling shared: tokenizer + config" "$dir" "$STR_INK" "${tok[@]}"
   f=Inkling-2-Mini-DFlash2-mix.safetensors
+  # older runs kept the drafter only under the loader name — move it back so hf sees
+  # the repo-named file and skips the 552 MB download instead of fetching it again
+  if [ ! -e "$dir/$f" ] && [ -f "$dir/dflash2.safetensors" ] && [ ! -L "$dir/dflash2.safetensors" ]; then
+    [ "$MODE" = check ] || mv -f "$dir/dflash2.safetensors" "$dir/$f"
+  fi
   adopt "$dir" "$f"
-  dl "inkling shared: dflash2 drafter" "$dir" "$DF_INK" "$f"
+  if [ "$MODE" = check ] && [ -e "$dir/$f" -o -e "$dir/dflash2.safetensors" ]; then
+    note "inkling shared: dflash2 drafter present"
+  else
+    dl "inkling shared: dflash2 drafter" "$dir" "$DF_INK" "$f"
+  fi
   [ "$MODE" != check ] && ln -sfn "$f" "$dir/dflash2.safetensors"
 
   while IFS='|' read -r out repo files; do

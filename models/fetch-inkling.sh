@@ -6,7 +6,7 @@ export HF_TOKEN=$(grep -m1 '^export HF_TOKEN=' "$HOME/.bashrc" | sed 's/^export 
 hf() { uvx --from huggingface-hub hf "$@"; }
 ST=5623ceb47d7a01db827460ce1c23e7818a75661b      # strata-engine/Inkling-2-Mini-Strata
 DF=04ecd36faef74e696f0a7b6b3c119264442a6234      # strata-engine/Inkling-2-Mini-DFlash2
-ISTA=357051619a8805c032e58a9976cea9bddb0832cd    # ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF
+ISTA=f0da1097633dd7c2f5733e4077cff861be122245    # ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF
 UNS=8078d149286eec7193795413b9e0643da6d11fa1     # unsloth/Inkling-2-Mini-GGUF
 I=$HOME/models/inkling/inkling-2-mini
 links() { q=$1
@@ -20,8 +20,16 @@ hf download strata-engine/Inkling-2-Mini-Strata --include 'tokenizer.json' --inc
   --include 'chat_template.jinja' --include 'config.json' --include 'special_tokens_map.json' \
   --revision $ST --local-dir "$I/shared"
 echo "== shared: dflash2 drafter (552 MB)"
+# older runs renamed the file to dflash2.safetensors; move it back so hf sees it
+# under its repo name and skips the download instead of fetching it again
+if [ -f "$I/shared/dflash2.safetensors" ] && [ ! -L "$I/shared/dflash2.safetensors" ] \
+   && [ ! -e "$I/shared/Inkling-2-Mini-DFlash2-mix.safetensors" ]; then
+  mv "$I/shared/dflash2.safetensors" "$I/shared/Inkling-2-Mini-DFlash2-mix.safetensors"
+fi
 hf download strata-engine/Inkling-2-Mini-DFlash2 Inkling-2-Mini-DFlash2-mix.safetensors --revision $DF --local-dir "$I/shared"
-mv "$I/shared/Inkling-2-Mini-DFlash2-mix.safetensors" "$I/shared/dflash2.safetensors"
+# keep the repo-named file (so a re-run finds it and skips the download) and expose
+# the stable name the loaders use as a symlink
+ln -sfn Inkling-2-Mini-DFlash2-mix.safetensors "$I/shared/dflash2.safetensors"
 rm -rf "$I/shared/.cache"
 
 echo "== SQ-20 (19.4 GB)"; mkdir -p "$I/sq-20"
