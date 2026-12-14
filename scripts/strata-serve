@@ -26,6 +26,11 @@
 #   strata-serve --setup-only <model>   write the run config (parameters) and stop
 #   strata-serve --verify [model...]    start each downloaded model, wait for its
 #                                       /health, stop it, next (one at a time)
+#   strata-serve --tune [model...]      measure each model at 128K with `strata tune
+#                                       auto`; save a new tuning preset and sync it
+#                                       into inference-server-setups only when it
+#                                       raises decode tok/s (no model = every tunable
+#                                       Qwen4 row, one at a time)
 #   strata-serve -n <model>             print the commands this would run
 #
 # Extra flags after the model are handed to `strata serve` unchanged
@@ -47,6 +52,13 @@
 #   STRATA_INSTALL_DIR  where the run configs live
 #                       (default ~/.local/share/strata/install)
 #   STRATA_SERVE_PICKER auto (fzf, then gum, then numbers) | fzf | gum | plain
+#   STRATA_SETUPS_DIR   inference-server-setups checkout that receives new tuned
+#                       presets under strata/tuning-presets (default: this repo
+#                       when run from it, else ~/repository/git/inference-server-setups)
+#   STRATA_TUNE_MODE    quick (default) | thorough
+#   STRATA_TUNE_TIME    minutes to spend per model (strata tune auto --time)
+#   STRATA_TUNE_GOAL    speed (default) | room | room:MiB
+#   STRATA_TUNE_EXTRA   extra words for `strata tune auto` (shell-split)
 
 set -u
 
@@ -630,7 +642,7 @@ ensure_config() {  # index
 }
 
 # --- arguments -------------------------------------------------------------
-LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 VERIFY=0 PRESETS=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=() VERIFY_SELS=()
+LIST=0 REFRESH=0 DRY=0 PRINT=0 SETUP_ONLY=0 VERIFY=0 PRESETS=0 TUNE=0 SEL='' HAVE_OPT=0 SERVE_ARGS=() GEN_ARGS=() VERIFY_SELS=() TUNE_SELS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
@@ -643,6 +655,10 @@ while [ $# -gt 0 ]; do
     --verify)
       VERIFY=1; shift
       while [ $# -gt 0 ]; do VERIFY_SELS+=("$1"); shift; done
+      break ;;
+    --tune)
+      TUNE=1; shift
+      while [ $# -gt 0 ]; do TUNE_SELS+=("$1"); shift; done
       break ;;
     --models-root) MODELS_ROOT=$2; shift ;;
     --data-dir) DATA_DIR=$2; shift ;;
@@ -787,6 +803,135 @@ if [ "$PRESETS" -eq 1 ]; then
   done
   printf '\n%d row(s) missing a preset, %d without a run config to check against\n' "$missing" "${noconfig:-0}"
   exit 0
+fi
+
+# --tune: run `strata tune auto` at 128K for each selected Qwen4 row (no selector =
+# every Qwen4 row with a 128K run config) and adopt the result only when it raises
+# decoding tok/s. A new preset is exported into inference-server-setups under
+# strata/tuning-presets; a tune that only looks faster overall, confirms the current
+# settings, or is inconclusive is discarded (restoring the previous active preset)
+# and never synced.
+if [ "$TUNE" -eq 1 ]; then
+  tidx=()
+  if [ ${#TUNE_SELS[@]} -gt 0 ]; then
+    for s in "${TUNE_SELS[@]}"; do
+      i=$(resolve_selector "$s") || exit 2
+      tidx+=("$i")
+    done
+  else
+    for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+      IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+      case "$FAMILY" in inkling*) continue ;; esac
+      tidx+=("$i")
+    done
+  fi
+  setups_dir=${STRATA_SETUPS_DIR:-}
+  if [ -z "$setups_dir" ]; then
+    here=$(cd "$(dirname "$0")" && pwd)
+    cand=$(cd "$here/.." 2>/dev/null && pwd || true)
+    if [ -n "$cand" ] && [ -d "$cand/strata/tuning-presets" ]; then setups_dir=$cand
+    elif [ -d "$HOME/repository/git/inference-server-setups/strata/tuning-presets" ]; then
+      setups_dir=$HOME/repository/git/inference-server-setups
+    fi
+  fi
+  tuning_repo=''
+  [ -n "$setups_dir" ] && [ -d "$setups_dir/strata/tuning-presets" ] && tuning_repo="$setups_dir/strata/tuning-presets"
+
+  tune_mode=${STRATA_TUNE_MODE:-quick}
+  case "$tune_mode" in
+    quick | thorough) ;;
+    *) printf '%s: STRATA_TUNE_MODE must be quick or thorough\n' "$PROG" >&2; exit 2 ;;
+  esac
+  tune_goal=${STRATA_TUNE_GOAL:-speed}
+  tune_time=${STRATA_TUNE_TIME:-}
+  tune_extra=()
+  if [ -n "${STRATA_TUNE_EXTRA:-}" ]; then read -r -a tune_extra <<<"$STRATA_TUNE_EXTRA"; fi
+
+  tdone=0 tsynced=0 tskipped=0 tfailed=0
+  for i in "${tidx[@]}"; do
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    if ! cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")"); then
+      printf '==> %s: skipped (no run config; write one with --setup-only first)\n' "$MODEL" >&2
+      tskipped=$((tskipped + 1)); continue
+    fi
+    seal_loopfix "$cfg"
+    ensure_preset "$FAMILY" "$MODEL" "$cfg" || true
+    ctx=$(jq -r '(.args as $a | [range(0; (($a|length)-1)) as $j | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx") | $a[$j+1]] | first) // ""' "$cfg" 2>/dev/null)
+    if [ "$ctx" != "$MIN_CONTEXT" ]; then
+      printf '==> %s: skipped; run config context is %s, tune only syncs 128K (%s) presets\n' \
+        "$MODEL" "${ctx:-unknown}" "$MIN_CONTEXT" >&2
+      tskipped=$((tskipped + 1)); continue
+    fi
+    tjson=$(mktemp "${TMPDIR:-/tmp}/strata-tune-json-XXXXXX") || { tfailed=$((tfailed + 1)); continue; }
+    # Plan first: when no other setting is worth trying at 128K, do not spend a
+    # baseline run and do not save an unchanged preset.
+    strata tune auto --plan --mode "$tune_mode" --goal "$tune_goal" --output json "$cfg" >"$tjson" 2>/dev/null
+    prc=$?
+    if [ $prc -ne 0 ]; then
+      why=$(jq -r '.error // .message // empty' "$tjson" 2>/dev/null || true)
+      printf '==> %s: skipped by tune plan (rc=%s)%s\n' "$MODEL" "$prc" "${why:+: $why}" >&2
+      rm -f -- "$tjson"; tskipped=$((tskipped + 1)); continue
+    fi
+    ntry=$(jq -r '(.plan.try // []) | length' "$tjson" 2>/dev/null || echo 0)
+    if [ "${ntry:-0}" -eq 0 ]; then
+      printf '==> %s: no faster setting to try at %s context; nothing to tune\n' "$MODEL" "$MIN_CONTEXT" >&2
+      rm -f -- "$tjson"; tskipped=$((tskipped + 1)); continue
+    fi
+    targs=(--mode "$tune_mode" --goal "$tune_goal" --name "$MODEL 128K Tuned" --output json)
+    [ -n "$tune_time" ] && targs+=(--time "$tune_time")
+    [ ${#tune_extra[@]} -gt 0 ] && targs+=("${tune_extra[@]}")
+    printf '==> %s: tuning at %s context (%s setting(s) to try)\n' "$MODEL" "$MIN_CONTEXT" "$ntry" >&2
+    strata tune auto "$cfg" "${targs[@]}" >"$tjson"
+    trc=$?
+    if [ $trc -ne 0 ]; then
+      why=$(jq -r '.result.message // .error // empty' "$tjson" 2>/dev/null || true)
+      printf '==> %s: tune exited %s without a usable result%s\n' "$MODEL" "$trc" "${why:+: $why}" >&2
+      rm -f -- "$tjson"; tfailed=$((tfailed + 1)); continue
+    fi
+    outcome=$(jq -r '.result.outcome // "unknown"' "$tjson" 2>/dev/null || echo unknown)
+    pid=$(jq -r '.result.preset.id // empty' "$tjson" 2>/dev/null || true)
+    pname=$(jq -r '.result.preset.name // empty' "$tjson" 2>/dev/null || true)
+    base_dec=$(jq -r '.result.base.decode_tok_s // 0' "$tjson" 2>/dev/null || echo 0)
+    chosen_dec=$(jq -r '.result.chosen.decode_tok_s // 0' "$tjson" 2>/dev/null || echo 0)
+    dec_gain=$(jq -r '.result.gain_decode_pct // 0' "$tjson" 2>/dev/null || echo 0)
+    if [ "$outcome" = improved ] && \
+       jq -e '((.result.gain_decode_pct // 0) > 0) and ((.result.chosen.decode_tok_s // 0) > (.result.base.decode_tok_s // 0))' \
+         "$tjson" >/dev/null 2>&1; then
+      printf '==> %s: decode %s -> %s tok/s (+%s%%), outcome=%s; keeping preset %s (%s)\n' \
+        "$MODEL" "$base_dec" "$chosen_dec" "$dec_gain" "$outcome" "$pname" "${pid:0:8}" >&2
+      if [ -n "$pid" ]; then
+        dest="$(lower "$FAMILY")-$(lower "$MODEL")-128k-tuned.json"
+        exp=$(mktemp "${TMPDIR:-/tmp}/strata-preset-XXXXXX.json") || exp=''
+        if [ -n "$exp" ] && strata presets export "$pid" --file "$exp" >/dev/null; then
+          if [ -n "$tuning_repo" ]; then
+            cp -- "$exp" "$tuning_repo/$dest"
+            printf '==> %s: synced tuning preset to %s/%s\n' "$MODEL" "$tuning_repo" "$dest" >&2
+            tsynced=$((tsynced + 1))
+          else
+            printf '==> %s: no inference-server-setups checkout to sync into; preset stays active on this host (%s)\n' \
+              "$MODEL" "$pid" >&2
+          fi
+        else
+          printf '==> %s: could not export preset %s\n' "$MODEL" "$pid" >&2
+          tfailed=$((tfailed + 1))
+        fi
+        [ -n "$exp" ] && rm -f -- "$exp"
+      fi
+    else
+      undo_note=''
+      if [ -n "$pid" ]; then
+        strata presets delete "$pid" >/dev/null 2>&1 || strata presets undo "$pid" >/dev/null 2>&1 || true
+        undo_note="; discarded preset ${pid:0:8}"
+      fi
+      printf '==> %s: no decoding speed-up (outcome=%s, decode %s -> %s tok/s, +%s%%); not synced%s\n' \
+        "$MODEL" "$outcome" "$base_dec" "$chosen_dec" "$dec_gain" "$undo_note" >&2
+      tskipped=$((tskipped + 1))
+    fi
+    rm -f -- "$tjson"
+    tdone=$((tdone + 1))
+  done
+  printf 'tuned %d row(s); synced %d new preset(s); %d skipped; %d failed\n' "$tdone" "$tsynced" "$tskipped" "$tfailed"
+  exit $((tfailed > 0))
 fi
 
 if [ -z "$SEL" ]; then

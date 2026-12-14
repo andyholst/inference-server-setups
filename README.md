@@ -400,6 +400,7 @@ strata-serve gsq-rco-iq2_s --port 8080
 strata-serve -n balanced           # print the install + serve commands for one model, run neither
 strata-serve --setup-only 06       # write that model's run config and stop
 strata-serve --verify [model...]   # every downloaded model: start it, wait for /health, stop it, next
+strata-serve --tune [model...]     # strata tune auto at 128K; keep/sync a new preset only on a decode speed-up
 strata-serve --context 262144      # parameters live in the run config: --context --kv --vision --mtp rebuild it
 ```
 
@@ -507,5 +508,10 @@ hermes -p <profile> -m strata-qwen4-iq3-s-128k
   `strata presets export "<preset name>" > strata/tuning-presets/<slug>.json`, then `./scripts/apply.sh`
   (writes `~/.config/strata/presets/<id>.json`) and commit the file. Launch presets are stored the same way:
   `strata presets export` output under `strata/launch-presets/` is copied by the same script.
+  `strata-serve --tune [model...]` automates the 128K sweep per tunable Qwen4 row: it runs `strata tune auto`
+  on each row's 131072-context run config, keeps the new tuning preset active only when the outcome is
+  `improved` and decoding tok/s actually rose, exports it to `strata/tuning-presets/<family>-<model>-128k-tuned.json`
+  in this repo, and discards the preset (restoring any prior active one) otherwise. Inkling rows and rows without a run config are
+  skipped; `STRATA_TUNE_MODE`, `STRATA_TUNE_TIME`, `STRATA_TUNE_GOAL` and `STRATA_TUNE_EXTRA` tune the sweep.
 - `--spec 3` changes draft behaviour, so answers can differ slightly from `--spec 8` (the tuner prints this as
   `placement`). That trade was accepted for the speed gain.
