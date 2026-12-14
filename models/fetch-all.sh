@@ -277,67 +277,78 @@ EOF
 }
 
 # ── Qwen4 Strata engine builds ───────────────────────────────────────────────
+# setup.py 0.1.80 pins the tiers as the v3 QAT bytes under the plain Compact and
+# Balanced names, while the repo still publishes them under a "-v3" remote name
+# that REMOTE_NAMES maps onto the plain one, and keeps the earlier 11.5/22.6 GB
+# generation in FILES_V2 as a still-runnable install it offers to update in place
+# (old -> *.v2-old, new -> *.v3-update, then the plain name). So: fetch the -v3
+# remote, land it under the plain local name, and park whatever was there as
+# *.v2-old instead of letting setup find two artifacts in one folder.
+tier_remote() { case $1 in Compact|Balanced) printf 'Qwen4-35B-A3B-%s-v3.strata\n' "$1" ;; *) printf 'Qwen4-35B-A3B-%s.strata\n' "$1" ;; esac; }
+tier_bytes() { case $1 in Compact) echo 15262613504 ;; Balanced) echo 24869666816 ;; *) echo 28078309376 ;; esac; }
+adopt_tier() { # <dir> <plain-name>: park an earlier generation instead of overwriting it
+  local p=$1 f=$2 cur
+  cur=$(stat -c %s "$p/$f" 2>/dev/null || echo 0)
+  [ "$cur" = "$(tier_bytes "$f")" ] || mv -f "$p/$f" "$p/$f.v2-old"
+}
 link_v3() { # <strata-folder>: the shared sidecars a tier folder loads beside its pack
   [ "$MODE" = check ] && return 0
   local d=$1 g
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer "$d/tokenizer"
-  [ -n "$PLE_Q8" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  if [ -n "$PLE_Q8" ] && [ -e "$ROOT/qwen4/qwen4-35b-a3b/shared/$PLE_Q8" ]; then
+    ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8" "$d/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+  fi
   [ -n "$PLE_Q4" ] && ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q4" "$d/Qwen4-35B-A3B-PLE-Q4.gguf"
   for g in Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
     ln -sfn "../shared/$g" "$d/$g"
   done
 }
 qwen4_strata() {
-  local dir=$STRATA/shared t f mtp= p
+  local dir=$STRATA/shared t f remote mtp= p
   [ -z "$PLE_Q8" ] && PLE_Q8=$(basename "$(last_shard "$UNS_Q4" UD-Q6_K_XL)")
-  [ -z "$PLE_Q8" ] && warn "could not resolve the Q8_0 PLE table name — strata tiers left without it"
+  [ -z "$PLE_Q8" ] && warn "could not resolve the Q8_0 PLE table name - strata tiers left without it"
   [ -z "$PLE_Q4" ] && has_file "$STR_Q4" Qwen4-35B-A3B-PLE-Q4.gguf && PLE_Q4=Qwen4-35B-A3B-PLE-Q4.gguf
   [ "$MODE" = check ] || mkdir -p "$STRATA"/compact "$STRATA"/balanced "$STRATA"/ultra "$dir"
   for t in Compact Balanced Ultra; do
-    f=Qwen4-35B-A3B-$t.strata
-    has_file "$STR_Q4" "$f" || { warn "$STR_Q4 no longer ships $f"; continue; }
-    dl "strata $t" "$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')" "$STR_Q4" "$f"
+    f=Qwen4-35B-A3B-$t.strata; remote=$(tier_remote "$t"); p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
+    has_file "$STR_Q4" "$remote" || { warn "$STR_Q4 does not ship $remote"; continue; }
+    # the earlier generation under the plain name is parked, never overwritten
+    [ "$MODE" != check ] && adopt_tier "$p" "$f"
+    dl "strata $t" "$p" "$STR_Q4" "$remote"
+    [ "$MODE" = check ] || [ "$remote" = "$f" ] || mv -f "$p/$remote" "$p/$f"
   done
-  # auxiliary files: prefer the plain MTP.strata when the repo publishes it
-  if has_file "$STR_Q4" Qwen4-35B-A3B-MTP.strata; then mtp=Qwen4-35B-A3B-MTP.strata
-  else mtp=$(names_of "$STR_Q4" | grep -E '^Qwen4-35B-A3B-MTP-.*\.strata$' | head -1)
-  fi
+  # auxiliary files: the MTP file is published with the base-model revision in its
+  # name and is what setup.py pins; the plain Qwen4-35B-A3B-MTP.strata is the earlier
+  # co-trained sidecar that setup refetches by itself, so it must not win here
+  mtp=$(names_of "$STR_Q4" | grep -E '^Qwen4-35B-A3B-MTP-.*\.strata$' | head -1)
+  [ -z "$mtp" ] && mtp=Qwen4-35B-A3B-MTP.strata
   for f in Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
     has_file "$STR_Q4" "$f" || { warn "$STR_Q4 no longer ships $f"; continue; }
     dl "strata shared: $f" "$dir" "$STR_Q4" "$f"
   done
   [ -n "$mtp" ] && dl "strata shared: $mtp" "$dir" "$STR_Q4" "$mtp"
   if [ "$MODE" != check ] && [ -n "$mtp" ] && [ "$mtp" != Qwen4-35B-A3B-MTP.strata ]; then
-    ln -sfn "$mtp" "$dir/Qwen4-35B-A3B-MTP.strata"     # stable name the loader uses
+    mv -f "$dir/$mtp" "$dir/Qwen4-35B-A3B-MTP.strata"   # stable name the loader uses
   elif [ "$MODE" != check ] && [ "$(readlink "$dir/Qwen4-35B-A3B-MTP.strata" 2>/dev/null)" = Qwen4-35B-A3B-MTP.strata ]; then
     rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
-  # v3 builds (".strata v3, QAT", published 2026-12 for Compact and Balanced): the
-  # same tier re-trained, so it gets its own folder and a row can start either the
-  # v2 or the v3 artifact.  The file keeps the remote -v3 name on purpose: this
-  # repo's strata-serve rows name it explicitly (--model <dir>/Qwen4-35B-A3B-<T>-v3
-  # .strata) and the v3 config is derived from the folder tag.  setup's own update
-  # path is the other way round — it fetches that -v3 remote name and writes it
-  # over the tier's local name in place — so a folder holding both artifacts has to
-  # stay off setup's auto-discovery, which the -v3 name does.
-  for t in compact balanced; do
-    case $t in compact) C=Compact ;; balanced) C=Balanced ;; esac
-    d="$STRATA/$t-v3"; f="Qwen4-35B-A3B-$C-v3.strata"
-    [ "$MODE" = check ] || mkdir -p "$d"
-    if has_file "$STR_Q4" "$f"; then
-      dl "qwen4 strata $t-v3" "$d" "$STR_Q4" "$f"
-    else
-      warn "$f is not published - skipped"
-    fi
-    link_v3 "$d"
-  done
   [ "$MODE" = check ] && return 0
   # the tiers read the PLE table from their own folder, under this exact name:
-  # setup asks for Qwen4-35B-A3B-PLE-Q8_0.gguf, while the table is published as
-  # the last shard of the UD-Q6_K_XL GGUF, so the shard is linked under both names.
-  # The low-RAM PLE-Q4 table (published whole in the strata repo) is linked too.
+  # setup asks for Qwen4-35B-A3B-PLE-Q8_0.gguf, and the engine publishes that table
+  # as a file of its own (pinned by size and sha256). The UD-Q6_K_XL last shard
+  # carries the same table inside a GGUF container 63,824 B larger, so it is only
+  # the fallback for a tree that never fetched the standalone file.
+  if [ -z "$(has_file "$STR_Q4" Qwen4-35B-A3B-PLE-Q8_0.gguf && echo y)" ]; then
+    :
+  else
+    dl "strata shared: PLE Q8_0 (as published)" "$ROOT/qwen4/qwen4-35b-a3b/shared" "$STR_Q4" Qwen4-35B-A3B-PLE-Q8_0.gguf
+    PLE_Q8_STD=Qwen4-35B-A3B-PLE-Q8_0.gguf
+  fi
   for t in compact balanced ultra; do
+    if [ -n "${PLE_Q8_STD:-}" ]; then
+      ln -sfn "../../qwen4-35b-a3b/shared/$PLE_Q8_STD" "$STRATA/$t/Qwen4-35B-A3B-PLE-Q8_0.gguf"
+    fi
     link_v3 "$STRATA/$t"
   done
 }
