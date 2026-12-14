@@ -317,7 +317,9 @@ qwen4_strata() {
     has_file "$STR_Q4" "$remote" || { warn "$STR_Q4 does not ship $remote"; continue; }
     # a tier already at the pinned size is done: fetching the -v3 remote name again
     # would pull the same 15-25 GB over a complete file
-    if [ "$MODE" != check ] && [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
+    # a pure stat, so --check reports tiers honestly too (otherwise a dry run claims
+    # it would pull 15-25 GB that is already on disk)
+    if [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
       note "strata $t: already current"; continue
     fi
     # the earlier generation under the plain name is parked, never overwritten
@@ -331,6 +333,28 @@ qwen4_strata() {
       done
     fi
   done
+  # WITH_V2=1 keeps the earlier generation beside the current one (parked as
+  # *.v2-old), for comparing a v3 pack against the bytes it replaced. The engine's own
+  # FILES_V2 names which tiers ever had one: Compact and Balanced, not Ultra.
+  if [ "$MODE" != check ] && [ "${WITH_V2:-0}" = 1 ]; then
+    for t in Compact Balanced; do
+      p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
+      [ -f "$p/Qwen4-35B-A3B-$t.strata.v2-old" ] && continue
+      # the earlier generation is published under the same plain name the current pack
+      # uses, so it has to land beside it, never on top of it
+      # downloaded into a side directory so it cannot land on the current pack, and
+      # fetched directly rather than through dl(): the archive is not a file the
+      # verify pass is supposed to see under its remote name
+      v2tmp="$p/.v2-fetch.$$"; mkdir -p "$v2tmp"
+      note "== strata $t: earlier generation (v2)"
+      if hf download "$STR_Q4" "Qwen4-35B-A3B-$t.strata" --revision "${SHA[$STR_Q4]}" --local-dir "$v2tmp" < /dev/null; then
+        mv -f "$v2tmp/Qwen4-35B-A3B-$t.strata" "$p/Qwen4-35B-A3B-$t.strata.v2-old"
+      else
+        warn "could not fetch the earlier $t generation"
+      fi
+      rm -rf "$v2tmp"
+    done
+  fi
   # A tier that is not at its pin after the loop is a silent wrong-generation install:
   # the plain remote name still publishes the earlier 11.5/22.6 GB bytes, so one stray
   # download of it can land on top of the current file. Say so instead of moving on.
