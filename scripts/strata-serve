@@ -485,6 +485,30 @@ derive_versioned_config() {  # base new name dir primary
     )' "$base" >"$new" && jq -e . "$new" >/dev/null
 }
 
+# The Qwen4 anti-repetition block (README "Anti-repetition sampling"): every
+# Qwen4 run config carries it, including ones setup rewrites when a preset or
+# --context change regenerates the profile. Keep the values in sync with
+# scripts/verify-qwen4-loopfix.py and scripts/apply.sh.
+LOOPFIX_SAMPLING='{"temperature":0.7,"top_p":0.8,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.1,"penalty_last_n":2048}'
+seal_loopfix() {  # run-config path
+  local cfg=$1 cur tmp
+  [ -f "$cfg" ] || return 0
+  case "$(jq -r '.arch // ""' "$cfg" 2>/dev/null)" in qwen4*) ;; *) return 0 ;; esac
+  jq -e --argjson s "$LOOPFIX_SAMPLING" '
+    .sampling == $s and .repeat_stop_tokens == 256 and
+    .reasoning_loop_recovery == "stop" and
+    (.reasoning_budget_tokens | type == "number" and . > 0)' "$cfg" >/dev/null 2>&1 && return 0
+  tmp=$(mktemp "$cfg.XXXXXX") || return 0
+  if jq --argjson s "$LOOPFIX_SAMPLING" '
+      . + {sampling: $s, repeat_stop_tokens: 256,
+           reasoning_loop_recovery: "stop", reasoning_budget_tokens: 16384}' \
+      "$cfg" >"$tmp" && jq -e . "$tmp" >/dev/null 2>&1; then
+    mv -f -- "$tmp" "$cfg"
+  else
+    rm -f -- "$tmp"
+  fi
+}
+
 ensure_config() {  # index
   local i=$1 IFS='|' family model kind rel primary extra quant dir src cfg cfgtag base newcfg written
   read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
@@ -823,6 +847,7 @@ if [ "$STATE" != ready ]; then
 fi
 
 cfg=$(ensure_config "$idx") || exit 3
+seal_loopfix "$cfg"
 
 if [ "$SETUP_ONLY" -eq 1 ]; then
   printf '%s: run config written: %s\n' "$PROG" "$cfg" >&2

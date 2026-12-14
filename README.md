@@ -324,11 +324,12 @@ client then sees `length`, not a distinct reason; noted upstream). `0` turns the
 next launch of a preset — the engine reads its run config at startup — so the 23:08 instance kept `"recover"` until
 the 23:53 relaunch picked them up.
 
-The same block, `repeat_stop_tokens 256`, `"stop"` and the budget were written into every saved Qwen4 launch config
-under `~/.local/state/strata/launch/`, so a runtime restart of any saved launch serves the fix too — the
-`*.choices.json` files are the launcher's choice records, not run configs, and are left alone. A verification pass
-re-reads all 14 Qwen4 run configs on the host (3 installed + 11 saved launches) and asserts the sampling block, the
-token guard, `"stop"` and a positive budget: 14/14 PASS.
+The same block, `repeat_stop_tokens 256`, `"stop"` and the budget are written into every Qwen4 run config under
+`~/.local/share/strata/install/` (and any saved Qwen4 launch config under `~/.local/state/strata/launch/`; the
+`*.choices.json` files there are the launcher's choice records, not run configs, and are left alone). `apply.sh`
+seals every Qwen4 config on disk and `strata-serve` seals the ones it writes, so a regenerated profile keeps the
+fix. A verification pass re-reads every Qwen4 run config on the host and asserts the sampling block, the token
+guard, `"stop"` and a positive budget: 18/18 PASS (2026-12-14).
 
 Two checks reproduce this without starting an engine:
 
@@ -376,12 +377,11 @@ done
 Manual equivalent:
 
 ```sh
-cp strata/launch-presets/gsq-rco-iq3_s-128k-hermes-tuned.json  ~/.config/strata/launch-presets/
-cp strata/launch-presets/gsq-rco-iq2_s-128k.json               ~/.config/strata/launch-presets/
-cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json ~/.local/share/strata/install/
-cp strata/model-configs/strata-qwen4-35b-a3b-gsq-rco-iq2_s.json ~/.local/share/strata/install/
-strata launch --preset "GSQ-RCO-IQ3_S 128K Hermes Tuned" --no-tui
-strata launch --preset "GSQ-RCO-IQ2_S 128K" --no-tui                 # the IQ2_S + MTP setup at 131072
+cp strata/launch-presets/*.json       ~/.config/strata/launch-presets/
+cp strata/model-configs/*.json        ~/.local/share/strata/install/
+cp scripts/strata-serve               ~/bin/
+strata launch --preset "qwen4-35b-a3b-gsq-rco-iq3_s 128K" --no-tui
+strata launch --preset "qwen4-35b-a3b-gsq-rco-iq2_s 128K" --no-tui      # the IQ2_S + MTP setup at 131072
 bin/strata-serve --context 262144 gsq-rco-iq2_s                      # 262144 instead: no preset needed
 ```
 

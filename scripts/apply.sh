@@ -64,6 +64,43 @@ prune_backups() {   # prune_backups <dir>
 prune_backups "$PRESET_DIR"
 prune_backups "$CONFIG_DIR"
 
+# every Qwen4 run config carries the anti-repetition sampling + loop guards (see
+# README); the engine writes new profiles without them, so seal every Qwen4 config
+# on disk here as well -- strata-serve seals the ones it writes itself
+if [ "$DRY" = 1 ]; then
+  echo "would seal: the Qwen4 anti-repetition block in every Qwen4 run config under $CONFIG_DIR"
+else
+  python3 - "$CONFIG_DIR" <<'PY'
+import glob, json, os, sys
+d = sys.argv[1]
+sampling = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
+            "presence_penalty": 1.5, "repetition_penalty": 1.1, "penalty_last_n": 2048}
+want = {"sampling": sampling, "repeat_stop_tokens": 256,
+        "reasoning_loop_recovery": "stop", "reasoning_budget_tokens": 16384}
+n = 0
+for p in sorted(glob.glob(os.path.join(d, "strata-*.json"))):
+    if p.endswith(".shared-settings.json"):
+        continue
+    try:
+        c = json.load(open(p))
+    except Exception:
+        continue
+    if not str(c.get("arch", "")).startswith("qwen4"):
+        continue
+    if all(c.get(k) == v for k, v in want.items()):
+        continue
+    c.update(want)
+    t = p + ".tmp"
+    with open(t, "w") as f:
+        json.dump(c, f, indent=2)
+        f.write("\n")
+    os.replace(t, p)
+    print("sealed:", os.path.basename(p))
+    n += 1
+print(f"loop-fix block: sealed {n} Qwen4 run config(s)")
+PY
+fi
+
 # the picker/service wrapper and the download scripts that fill ~/models
 copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
 for d in $DOWNLOADS; do

@@ -15,7 +15,11 @@
  "expert_skip": null,
  "expert_vram": null,
  "extra": {
-  "--kv": "int8"
+  "--expert-cache": "auto",
+  "--kv": "int8",
+  "--kv-grow": "",
+  "--prefill": "4096",
+  "--spec": "2"
  },
  "family": "qwen4-35b-a3b",
  "gpu_roles": null,

@@ -6,7 +6,7 @@ config (~/.local/state/strata/launch, skipping *.choices.json -- those are launc
 records, not run configs), selects the Qwen4 family by arch, and asserts:
 
   sampling            temperature 0.7, top_p 0.8, top_k 20, min_p 0.0,
-                      presence_penalty 1.5, repetition_penalty 1.1, penalty_last_n 256
+                      presence_penalty 1.5, repetition_penalty 1.1, penalty_last_n 2048
   repeat_stop_tokens  256
   reasoning_loop_recovery  "stop"      (see test-recover-inert-on-qwen4.py for why not "recover")
   reasoning_budget_tokens  an integer > 0 (16384 in this record)
@@ -20,7 +20,7 @@ import os
 import sys
 
 EXPECT_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0,
-                   "presence_penalty": 1.5, "repetition_penalty": 1.1, "penalty_last_n": 256}
+                   "presence_penalty": 1.5, "repetition_penalty": 1.1, "penalty_last_n": 2048}
 DIRS = (os.environ.get("STRATA_INSTALL_DIR") or os.path.expanduser("~/.local/share/strata/install"),
         os.environ.get("STRATA_LAUNCH_DIR") or os.path.expanduser("~/.local/state/strata/launch"))
 
