@@ -71,12 +71,19 @@ echo "== Strata engine builds (.strata)"
 # REMOTE_NAMES maps onto the plain one, so the download has to be renamed after it
 # lands. FILES_V2 keeps the earlier generation, which setup still runs and offers
 # to update in place (old -> *.v2-old, new -> *.v3-update, then the plain name).
+# A .v2-old left beside the pack is read by the engine's update recovery as a
+# crashed swap and makes the next serve revert v3 back to v2, so an earlier
+# generation is archived under v2/<tier>/ instead.
 MTP_REMOTE=Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata   # name carries the revision prefix
 MTP_BYTES=375226368
 SIDECARS=(Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
 LINKS=(Qwen4-35B-A3B-MTP.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors)
 tier_remote() { case $1 in Compact|Balanced) echo "Qwen4-35B-A3B-$1-v3.strata" ;; *) echo "Qwen4-35B-A3B-$1.strata" ;; esac; }
 tier_bytes() { case $1 in Compact) echo 15262613504 ;; Balanced) echo 24869666816 ;; *) echo 28078309376 ;; esac; }
+tier_v2_dir() { printf '%s/v2/%s\n' "$STRATA" "$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; }
+archive_old() { # <dir> <file> <tier>: archive an earlier generation under v2/<tier>/
+  local p=$1 f=$2 t=$3 a; a=$(tier_v2_dir "$t"); mkdir -p "$a"; mv -f "$p/$f" "$a/$f"
+}
 mkdir -p "$STRATA/shared"
 # Every engine file lands as a real file, never as a link: a link sitting where
 # the download wants to write makes hf stat its own metadata through the link and
@@ -87,10 +94,26 @@ for t in Compact Balanced Ultra; do
   d="$STRATA/$(echo $t | tr 'A-Z' 'a-z')"; mkdir -p "$d"
   dst="$d/Qwen4-35B-A3B-$t.strata"; remote=$(tier_remote "$t")
   [ -L "$dst" ] && rm -f "$dst"
-  # an earlier generation sitting under the plain name is parked, not overwritten
-  if [ -f "$dst" ] && [ "$(stat -c %s "$dst")" != "$(tier_bytes "$t")" ]; then
-    mv -f "$dst" "$dst.v2-old"
+  # an earlier generation sitting under the plain name is archived, not overwritten;
+  # a crashed-update .v2-old marker is cleared the same way, and a complete staged
+  # .v3-update pack is put in place of an older plain file
+  if [ -f "$dst.v2-old" ]; then
+    if [ ! -f "$dst" ]; then
+      mv -f "$dst.v2-old" "$dst"
+    else
+      mkdir -p "$(tier_v2_dir "$t")"
+      mv -f "$dst.v2-old" "$(tier_v2_dir "$t")/Qwen4-35B-A3B-$t.strata"
+    fi
   fi
+  if [ "$(stat -c %s "$dst" 2>/dev/null || echo 0)" != "$(tier_bytes "$t")" ]; then
+    if [ "$(stat -c %s "$d/.v3-update/Qwen4-35B-A3B-$t.strata" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
+      [ -f "$dst" ] && archive_old "$d" "Qwen4-35B-A3B-$t.strata" "$t"
+      mv -f "$d/.v3-update/Qwen4-35B-A3B-$t.strata" "$dst"
+    elif [ -f "$dst" ]; then
+      archive_old "$d" "Qwen4-35B-A3B-$t.strata" "$t"
+    fi
+  fi
+  [ -d "$d/.v3-update" ] && rm -rf "$d/.v3-update"
   if [ ! -f "$dst" ]; then
     hf download strata-engine/Qwen4-35B-A3B-Strata "$remote" --revision $STR --local-dir "$d"
     [ "$remote" = "Qwen4-35B-A3B-$t.strata" ] || mv -f "$d/$remote" "$dst"
@@ -106,10 +129,11 @@ for f in "$MTP_REMOTE" "${SIDECARS[@]}"; do
   [ -L "$STRATA/shared/$f" ] && rm -f "$STRATA/shared/$f"
 done
 hf download strata-engine/Qwen4-35B-A3B-Strata "$MTP_REMOTE" "${SIDECARS[@]}" --revision $STR --local-dir "$STRATA/shared"
-# the tier folders link MTP under the plain name; a pre-0.1.80 MTP left there is an
-# earlier generation setup refetches by itself, so replace it rather than keep it
+# the tier folders link MTP under the plain name; keep the revision-named download
+# and point the stable name at it, so hf download sees the file it published and
+# does not pull 375 MB again on the next run
 if [ -f "$STRATA/shared/$MTP_REMOTE" ]; then
-  mv -f "$STRATA/shared/$MTP_REMOTE" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
+  ln -sfn "$MTP_REMOTE" "$STRATA/shared/Qwen4-35B-A3B-MTP.strata"
 fi
 # The 41 GB ngram table is only read by the -ngram path, so it stays out of the
 # default run: WITH_NGRAM=1 fetches it.

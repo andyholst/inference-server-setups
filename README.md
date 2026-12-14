@@ -58,13 +58,15 @@ models/
                                                           sources and pinned revisions
   fetch-qwen4.sh  fetch-inkling.sh  fetch-all.sh          the resumable chain those commands run; --check reports
                                                           what is missing, WITH_V2=1 also keeps the earlier
-                                                          Compact/Balanced generation as *.v2-old
+                                                          Compact/Balanced generation under v2/<tier>/
 ```
 
 The strata trees carry one generation per tier by default (Compact 15.3 GB, Balanced 24.9 GB, Ultra 28.1 GB — the
 `-v3` packs the 0.1.80 FILES table pins). `WITH_V2=1 ./fetch-all.sh` also fetches the earlier Compact (11.5 GB) and
-Balanced (22.6 GB) bytes and parks them as `*.v2-old`; Ultra never had one. They are archives, not served builds —
-the wrapper reads the plain names.
+Balanced (22.6 GB) bytes and archives them under `v2/compact/` and `v2/balanced/`; Ultra never had one. They are
+archives, not served builds — the wrapper reads the plain names. Never park the old generation as `*.v2-old` beside
+the pack: the engine's update recovery reads that as a crashed swap and restores it over the current pack on the
+next serve, silently reverting v3 to v2.
 
 There is no 256K tuning-preset record on purpose: the sweep measured at 131072, and `--spec 3` is carried into
 the 256K preset as a launch flag rather than copied into a tuning record that would claim a measurement never

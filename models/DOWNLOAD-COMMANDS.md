@@ -99,7 +99,9 @@ S=7075570aadec5c33168c9295521d032bc2b83c48
 # already plain and its bytes did not change. The earlier Compact/Balanced (11.5 / 22.6 GB) stay
 # in FILES_V2: setup still runs them and offers an in-place update (old -> *.v2-old,
 # new -> *.v3-update, then the plain name), so a folder holding one keeps working and needs no
-# second copy on disk.
+# second copy on disk. If you keep the earlier generation anyway, archive it OUTSIDE the tier
+# folder (v2/compact, v2/balanced): a *.v2-old left beside the pack looks like a crashed update
+# to the engine and its recovery restores it over the current pack on the next serve.
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Compact-v3.strata  --revision $S --local-dir $STRDIR/compact
 mv $STRDIR/compact/Qwen4-35B-A3B-Compact-v3.strata  $STRDIR/compact/Qwen4-35B-A3B-Compact.strata
 hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Balanced-v3.strata --revision $S --local-dir $STRDIR/balanced
@@ -111,7 +113,7 @@ hf download strata-engine/Qwen4-35B-A3B-Strata Qwen4-35B-A3B-Ultra.strata    --r
 hf download strata-engine/Qwen4-35B-A3B-Strata \
   Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors \
   --revision $S --local-dir $STRDIR/shared
-mv -f $STRDIR/shared/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata $STRDIR/shared/Qwen4-35B-A3B-MTP.strata
+ln -sfn Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata $STRDIR/shared/Qwen4-35B-A3B-MTP.strata
 for t in compact balanced ultra; do
   ln -sfn ../../qwen4-35b-a3b/shared/tokenizer $STRDIR/$t/tokenizer
   # the tier reads its PLE table from its own folder under this exact name, so the

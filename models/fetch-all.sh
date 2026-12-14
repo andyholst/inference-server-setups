@@ -282,14 +282,29 @@ EOF
 # that REMOTE_NAMES maps onto the plain one, and keeps the earlier 11.5/22.6 GB
 # generation in FILES_V2 as a still-runnable install it offers to update in place
 # (old -> *.v2-old, new -> *.v3-update, then the plain name). So: fetch the -v3
-# remote, land it under the plain local name, and park whatever was there as
-# *.v2-old instead of letting setup find two artifacts in one folder.
+# remote, land it under the plain local name, and archive whatever earlier
+# generation was there under v2/<tier>/ -- NOT *.v2-old beside the pack, because
+# the engine's recovery reads that as a crashed update and puts the old file
+# back on the next serve (silently reverting v3 to v2).
 tier_remote() { case $1 in Compact|Balanced) printf 'Qwen4-35B-A3B-%s-v3.strata\n' "$1" ;; *) printf 'Qwen4-35B-A3B-%s.strata\n' "$1" ;; esac; }
 tier_bytes() { case $1 in Compact) echo 15262613504 ;; Balanced) echo 24869666816 ;; *) echo 28078309376 ;; esac; }
-adopt_tier() { # <dir> <plain-name> <tier>: park an earlier generation, never overwrite
+tier_bytes_v2() { case $1 in Compact) echo 11489329152 ;; Balanced) echo 22636199936 ;; *) echo 0 ;; esac; }
+# The engine's update recovery (qwen4_update._undo_unfinished) treats a
+# <plain>.v2-old file beside the pack as an update that crashed half way: on the
+# next serve/launch it moves the current pack back to .v3-update and restores
+# the .v2-old over the plain name, silently serving the old generation. So the
+# earlier generation is archived OUTSIDE the tier folder, under v2/<tier>/.
+tier_v2_dir() { printf '%s/v2/%s\n' "$STRATA" "$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; }
+archive_old() { # <dir> <file> <tier>: move an earlier generation to the v2 archive
+  local p=$1 f=$2 t=$3 a
+  [ -f "$p/$f" ] || return 0
+  a=$(tier_v2_dir "$t"); mkdir -p "$a"
+  mv -f "$p/$f" "$a/$f"
+}
+adopt_tier() { # <dir> <plain-name> <tier>: archive an earlier generation, never overwrite
   local p=$1 f=$2 t=$3 cur
   cur=$(stat -c %s "$p/$f" 2>/dev/null || echo 0)
-  [ "$cur" = "$(tier_bytes "$t")" ] || mv -f "$p/$f" "$p/$f.v2-old"
+  [ "$cur" = "$(tier_bytes "$t")" ] || archive_old "$p" "$f" "$t"
 }
 link_v3() { # <strata-folder>: the shared sidecars a tier folder loads beside its pack
   [ "$MODE" = check ] && return 0
@@ -315,14 +330,40 @@ qwen4_strata() {
   for t in Compact Balanced Ultra; do
     f=Qwen4-35B-A3B-$t.strata; remote=$(tier_remote "$t"); p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
     has_file "$STR_Q4" "$remote" || { warn "$STR_Q4 does not ship $remote"; continue; }
+    if [ "$MODE" != check ]; then
+      # clear the engine's crash-left .v2-old marker: archive the old generation,
+      # never leave it beside the pack (see tier_v2_dir above)
+      if [ -f "$p/$f.v2-old" ]; then
+        mkdir -p "$(tier_v2_dir "$t")"
+        [ -f "$p/$f" ] || mv -f "$p/$f.v2-old" "$p/$f"    # old-only state: restore then archive below
+        if [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" != "$(tier_bytes "$t")" ]; then
+          archive_old "$p" "$f" "$t"
+        fi
+        [ -f "$p/$f.v2-old" ] && rm -f "$p/$f.v2-old"
+      fi
+      # a complete engine .v3-update staging file is already the pinned pack:
+      # archive whatever older file is in place, then move the staged file in
+      if [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" != "$(tier_bytes "$t")" ] \
+        && [ "$(stat -c %s "$p/.v3-update/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
+        adopt_tier "$p" "$f" "$t"
+        mv -f "$p/.v3-update/$f" "$p/$f"
+      fi
+      # a leftover staging dir beside the current pack is dead weight
+      if [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ] && [ -d "$p/.v3-update" ]; then
+        rm -rf "$p/.v3-update"
+      fi
+    fi
     # a tier already at the pinned size is done: fetching the -v3 remote name again
     # would pull the same 15-25 GB over a complete file
     # a pure stat, so --check reports tiers honestly too (otherwise a dry run claims
     # it would pull 15-25 GB that is already on disk)
     if [ "$(stat -c %s "$p/$f" 2>/dev/null || echo 0)" = "$(tier_bytes "$t")" ]; then
+      # a complete pinned pack makes any hf .incomplete copy in the tier's cache
+      # stale; left behind it keeps strata-serve reading the row as DOWNLOADING
+      [ "$MODE" != check ] && find "$p/.cache/huggingface/download" -maxdepth 1 -name '*.incomplete' -delete 2>/dev/null
       note "strata $t: already current"; continue
     fi
-    # the earlier generation under the plain name is parked, never overwritten
+    # the earlier generation under the plain name is archived, never overwritten
     [ "$MODE" != check ] && adopt_tier "$p" "$f" "$t"
     dl "strata $t" "$p" "$STR_Q4" "$remote"
     if [ "$MODE" != check ] && [ "$remote" != "$f" ]; then
@@ -333,24 +374,31 @@ qwen4_strata() {
       done
     fi
   done
-  # WITH_V2=1 keeps the earlier generation beside the current one (parked as
-  # *.v2-old), for comparing a v3 pack against the bytes it replaced. The engine's own
-  # FILES_V2 names which tiers ever had one: Compact and Balanced, not Ultra.
+  # WITH_V2=1 keeps the earlier generation in v2/<tier>/ (outside the tier folder,
+  # where the engine's update recovery cannot mistake it for a crashed swap). The
+  # engine's own FILES_V2 names which tiers ever had one: Compact and Balanced, not Ultra.
   if [ "$MODE" != check ] && [ "${WITH_V2:-0}" = 1 ]; then
     for t in Compact Balanced; do
-      p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
-      [ -f "$p/Qwen4-35B-A3B-$t.strata.v2-old" ] && continue
+      a=$(tier_v2_dir "$t"); p="$STRATA/$(echo "$t" | tr 'A-Z' 'a-z')"
+      if [ -f "$a/Qwen4-35B-A3B-$t.strata" ]; then
+        note "strata $t: earlier generation already archived in ${a#$ROOT/}"
+        continue
+      fi
+      if [ -f "$p/Qwen4-35B-A3B-$t.strata.v2-old" ]; then
+        mkdir -p "$a"
+        mv -f "$p/Qwen4-35B-A3B-$t.strata.v2-old" "$a/Qwen4-35B-A3B-$t.strata"
+        note "strata $t: archived existing .v2-old copy"
+        continue
+      fi
       # the earlier generation is published under the same plain name the current pack
-      # uses, so it has to land beside it, never on top of it
-      # downloaded into a side directory so it cannot land on the current pack, and
-      # fetched directly rather than through dl(): the archive is not a file the
+      # uses, so it downloads into a side directory, never over the current pack, and
+      # is fetched directly rather than through dl(): the archive is not a file the
       # verify pass is supposed to see under its remote name
-      # staged one level up: a second artifact inside the tier folder makes the
-      # wrapper read that row as DOWNLOADING
       v2tmp="$STRATA/.v2-stage"; mkdir -p "$v2tmp"
       note "== strata $t: earlier generation (v2)"
       if hf download "$STR_Q4" "Qwen4-35B-A3B-$t.strata" --revision "${SHA[$STR_Q4]}" --local-dir "$v2tmp" < /dev/null; then
-        mv -f "$v2tmp/Qwen4-35B-A3B-$t.strata" "$p/Qwen4-35B-A3B-$t.strata.v2-old"
+        mkdir -p "$a"
+        mv -f "$v2tmp/Qwen4-35B-A3B-$t.strata" "$a/Qwen4-35B-A3B-$t.strata"
       else
         warn "could not fetch the earlier $t generation"
       fi
@@ -372,18 +420,29 @@ qwen4_strata() {
   # co-trained sidecar that setup refetches by itself, so it must not win here
   mtp=$(names_of "$STR_Q4" | grep -E '^Qwen4-35B-A3B-MTP-.*\.strata$' | head -1)
   [ -z "$mtp" ] && mtp=Qwen4-35B-A3B-MTP.strata
+  # The loader reads the stable name, but the repo ships the MTP file under a
+  # revision-named one. Keep the repo-named file and point the stable name at it:
+  # renaming the download left hf blind to it, so every run re-pulled 375 MB.
+  mtp_stable=$dir/Qwen4-35B-A3B-MTP.strata
+  mtp_ready=0
+  if [ "$mtp" != Qwen4-35B-A3B-MTP.strata ] && [ -f "$mtp_stable" ] && [ ! -L "$mtp_stable" ] && [ ! -e "$dir/$mtp" ]; then
+    if [ "$MODE" = check ]; then
+      mtp_ready=1
+    else
+      mv -f "$mtp_stable" "$dir/$mtp"
+    fi
+  fi
   for f in Qwen4-35B-A3B-Vision.strata Qwen4-35B-A3B-Loop.safetensors; do
     has_file "$STR_Q4" "$f" || { warn "$STR_Q4 no longer ships $f"; continue; }
     dl "strata shared: $f" "$dir" "$STR_Q4" "$f"
   done
-  [ -n "$mtp" ] && dl "strata shared: $mtp" "$dir" "$STR_Q4" "$mtp"
+  if [ -n "$mtp" ] && [ "$mtp_ready" = 0 ]; then
+    dl "strata shared: $mtp" "$dir" "$STR_Q4" "$mtp"
+  fi
   if [ "$MODE" != check ] && [ -n "$mtp" ] && [ "$mtp" != Qwen4-35B-A3B-MTP.strata ]; then
-    mv -f "$dir/$mtp" "$dir/Qwen4-35B-A3B-MTP.strata"   # stable name the loader uses
-    for i in "${!EXPECT[@]}"; do
-      case ${EXPECT[$i]} in "$STR_Q4|$mtp|"*) EXPECT[$i]="$STR_Q4|$mtp|$dir/Qwen4-35B-A3B-MTP.strata" ;; esac
-    done
-  elif [ "$MODE" != check ] && [ "$(readlink "$dir/Qwen4-35B-A3B-MTP.strata" 2>/dev/null)" = Qwen4-35B-A3B-MTP.strata ]; then
-    rm -f "$dir/Qwen4-35B-A3B-MTP.strata"              # self-link left by older runs
+    ln -sfn "$mtp" "$mtp_stable"   # stable name the loader uses
+  elif [ "$MODE" != check ] && [ "$(readlink "$mtp_stable" 2>/dev/null)" = Qwen4-35B-A3B-MTP.strata ]; then
+    rm -f "$mtp_stable"            # self-link left by older runs
     warn "removed a self-referential Qwen4-35B-A3B-MTP.strata in ${dir#$ROOT/}"
   fi
   [ "$MODE" = check ] && return 0

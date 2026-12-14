@@ -783,7 +783,9 @@ if [ "$PRINT" -eq 1 ]; then
   exit 2
 fi
 
-if [ "$REFRESH" -eq 1 ]; then
+# A dry run only prints the commands; it must never delete the run config
+# (it used to remove it here, so `-n --context 131072` destroyed the profile).
+if [ "$REFRESH" -eq 1 ] && [ "$DRY" -eq 0 ]; then
   cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg=''
   if [ -n "$cfg" ]; then rm -f -- "$cfg"; fi
 fi
