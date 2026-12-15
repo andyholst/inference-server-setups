@@ -1,4 +1,8 @@
 # HF download commands — Strata engine models (nothing is fetched through Strata)
+#
+# The contract around these commands — folder-per-build layout, shared-file links, verification, resume and
+# repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all four parts),
+# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh. Script reference: docs/scripts.md.
 
 Latest HF CLI through uv (resolves 2.7.0, always latest):
 ```sh

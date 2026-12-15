@@ -1,0 +1,164 @@
+# Scripts — usage reference
+
+Every script here is installed by `./scripts/apply.sh`; the repo copy is the source of truth and the installed
+copy must stay byte-identical (`apply.sh` copies, it does not generate). Headers in each script repeat the short
+form of what is below.
+
+| Script | Installed to | One line |
+|---|---|---|
+| `scripts/apply.sh` | run from the repo | puts presets, run configs, the wrapper and the fetch scripts where the engine and Hermes look |
+| `scripts/strata-serve` | `~/bin/strata-serve` | lists the builds in `~/models`, writes a run config, serves it |
+| `models/fetch-all.sh` | `~/models/fetch-all.sh` | resumable download/update of the whole set, revision-diffed |
+| `models/fetch-qwen4.sh` | `~/models/fetch-qwen4.sh` | Qwen4-35B-A3B quants + the `.strata` tiers, pinned revisions |
+| `models/fetch-inkling.sh` | `~/models/fetch-inkling.sh` | Inkling-2-Mini builds, pinned revisions |
+| `models/fetch-flashnext.sh` | `~/models/fetch-flashnext.sh` | Qwen3.8-Flash-Next UD-IQ1_M + UD-Q2_0, one shared n-gram table |
+
+---
+
+## apply.sh
+
+```sh
+./scripts/apply.sh            # presets + model configs + wrapper + fetch scripts
+./scripts/apply.sh --hermes   # ... and both providers, both aliases, the served default, in every home
+./scripts/apply.sh --dry-run  # print what would be written, write nothing
+```
+
+| Flag | Effect |
+|---|---|
+| `--dry-run`, `-n` | report only |
+| `--hermes` | also write `providers.strata` / `providers.strata-256k`, the two route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
+
+What it writes, and from where:
+
+| Source | Target |
+|---|---|
+| `strata/launch-presets/*.json` | `~/.config/strata/launch-presets/` |
+| `strata/model-configs/*.json` | `~/.local/share/strata/install/` |
+| `strata/tuning-presets/*.json` | `~/.config/strata/presets/<32-hex id>.json` (validated `strata.preset/1`) |
+| `scripts/strata-serve` | `~/bin/` |
+| `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh` | `~/models/` |
+
+Behaviour worth knowing: every replaced file keeps a `.bak-<timestamp>` beside it and the script prunes its own
+older backups; it re-seals the Qwen4 anti-repetition block into every Qwen4 run config it finds (see
+`docs/loop-guards.md`); with `--hermes` it re-reads `/v1/models` and warns when a home's `model.default` is not the
+id the server is serving (offline: the repo default is used and the top-level default is left untouched). It does
+not start, stop or download anything.
+
+---
+
+## strata-serve
+
+```sh
+strata-serve [<model>] [flags] [-- <serve flags>]
+```
+
+`<model>` is a row number from `--list`, a name (`iq3_s`, `ud-q2_0`, `balanced`, `qwen4-35b-a3b-ud-q4_k_m`) or an
+entry with `-256k` / `--context 262144`. With no model it opens the picker (fzf, then gum, then numbers).
+
+### Modes
+
+| Flag | What it does |
+|---|---|
+| `-l`, `--list` | every model at 128K and 256K with its state, quant/size, GGUF vs `.strata`, whether a run config exists, and its folder |
+| `--presets` | per row: is its 128K/256K launch preset there, current (`ok`), missing or `stale:<ctx>` |
+| `--print-config <model>` | print the run config path and exit |
+| `--setup-only <model>` | run `strata install` for that row (verifies shards, cuts the pack) and **write the launch preset**, then stop — no server |
+| `-n`, `--dry-run` | print the `strata install` and `strata serve` commands, run neither |
+| `--refresh [model]` | rebuild the default run config from the files on disk, then serve |
+| `--verify [model...]` | for each downloaded model, in turn: start, wait for `/health`, stop, next |
+| `--tune [model...]` | `strata tune auto` at 128K per tunable row; a new preset is kept only when decode tok/s rose |
+
+### Flags that belong to the run config (rebuild it)
+
+| Flag | Values |
+|---|---|
+| `--context N` | 131072 (default and floor) … up to what the build supports; a smaller ask is refused |
+| `--kv F` | `int8`, `q4_0`, `k8v4`, `fp16`, `fp8`, `k8v8` |
+| `--vision W` | `off`, `on`, `gpu`, `cpu` |
+| `--mtp W` | `on`, `off`, `auto` |
+| `--loop on\|off` | the `.strata` builds carry their own PLE table |
+
+### Flags passed through to `strata serve`
+
+`--host`, `--port`, `--parallel`, `--batch-groups`, `--max-queue`, `--queue-timeout`, `--ready-file`,
+`--shutdown-timeout`, `--engine`, `--output`, and anything after `--` verbatim.
+
+### Settings (environment)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `STRATA_MODELS_ROOT` | `~/models` | where the downloaded models live |
+| `STRATA_DATA_DIR` | the models root | engine data folder (packs, prepared files) |
+| `STRATA_INSTALL_DIR` | `~/.local/share/strata/install` | where run configs live |
+| `STRATA_PRESET_DIR` | `~/.config/strata/launch-presets` | where launch presets are written |
+| `STRATA_SERVE_PICKER` | `auto` | `auto` \| `fzf` \| `gum` \| `plain` |
+| `STRATA_SETUPS_DIR` | this repo | checkout that receives new tuned presets |
+| `STRATA_TUNE_MODE` | `quick` | `quick` \| `thorough` |
+| `STRATA_TUNE_TIME` | — | minutes per model (`strata tune auto --time`) |
+| `STRATA_TUNE_GOAL` | `speed` | `speed` \| `room` \| `room:<MiB>` |
+| `STRATA_TUNE_EXTRA` | — | extra words for `strata tune auto` |
+
+### Row states
+
+| State | Meaning | Runnable |
+|---|---|---|
+| `READY` | the row's file is present, within 3 % of the plan's size, no `.incomplete`/`.part` beside it | yes |
+| `READY v2` | the earlier generation of a replaced tier (Compact/Balanced); setup offers an in-place update | yes |
+| `PARTIAL` | the file is there but truncated | no |
+| `DOWNLOADING` | the folder exists, the file does not (or a resume marker is live) | no |
+| `ABSENT` | no folder at all | no |
+
+Exit codes: `0` served/printed, `1` refused (missing or partial weights, port already serving another model),
+`2` bad usage, `9` malformed `ENTRIES` row.
+
+---
+
+## fetch-all.sh
+
+```sh
+./fetch-all.sh                 # everything missing or outdated, resumable
+./fetch-all.sh --check         # what WOULD be downloaded, fetch nothing
+./fetch-all.sh --force         # re-download every file even if unchanged
+./fetch-all.sh --only qwen4    # or: strata | inkling | flashnext
+```
+
+| Env | Effect |
+|---|---|
+| `MODELS_DIR` | models root (default `~/models`) |
+| `FLASH_QUANTS` | narrow the Flash-Next part, e.g. `FLASH_QUANTS=UD-Q2_0` |
+
+The only script that keeps state: it asks the HF API for each repo's current revision, compares it with
+`~/models/.revisions`, and re-fetches only files whose contents changed. Files are stored at their repo-relative
+path with the loader's name as a symlink beside it, so `hf` can resume an interrupted file and never re-download a
+complete one. Nothing is deleted. Flash-Next's shard 3 (the n-gram table) is stored once in
+`…/qwen3.8-flash-next-unsloth/shared/` and linked into both builds, recorded in `shared/.table-oids`.
+
+Exit codes: `0` everything present and size-verified, `1` at least one download or verification failed (re-run to
+resume), `2` bad usage.
+
+---
+
+## fetch-qwen4.sh
+
+Qwen4-35B-A3B in one shot, at the revisions `setup.py` pins: unsloth UD quants, ISTA GSQ-RCO, the abliterated and
+Swift re-quants, the shared tokenizer/PLE tables, and the three `.strata` tiers (Compact, Balanced, Ultra).
+`set -e`, no flags; safe to re-run (complete files are skipped). Layout `~/models/qwen4/qwen4-35b-a3b/<quant>/`
+and `…-strata/<tier>/`.
+
+## fetch-inkling.sh
+
+Inkling-2-Mini: SQ-20 / SQ-15 / SQ-10, GSQ-RCO-IQ3_S, UD-Q4_K_XL, plus the shared tokenizer/config and the 552 MB
+DFlash2 drafter. `set -e`, no flags, layout `~/models/inkling/inkling-2-mini/<build>/`.
+
+## fetch-flashnext.sh
+
+Qwen3.8-Flash-Next, Unsloth's UD-IQ1_M and UD-Q2_0 only (three shards each, shard 3 shared once).
+`./fetch-flashnext.sh --check` prints the plan; `FLASH_QUANTS=UD-Q2_0` narrows it; `MODELS_DIR` moves the root.
+Layout `~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/`.
+
+---
+
+## Manual equivalent
+
+Every script is a thin layer over `hf download`, and anything can be fetched by hand — the layout contract and the
+per-repo commands are in [`getting-models.md`](getting-models.md) and `../models/DOWNLOAD-COMMANDS.md`.
