@@ -33,7 +33,7 @@ CONFIG_DIR=$HOME/.local/share/strata/install
 TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.json per tuned preset
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
-DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh"
+DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh"
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 copy() {   # copy <source> <target-dir>

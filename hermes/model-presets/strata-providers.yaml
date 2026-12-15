@@ -76,6 +76,10 @@ providers:
         context_length: 131072
       qwen4-35b-a3b-ultra:
         context_length: 131072
+      unsloth-ud-iq1_m:
+        context_length: 131072
+      unsloth-ud-q2_0:
+        context_length: 131072
     name: strata
   strata-256k:
     api_mode: chat_completions
@@ -130,5 +134,9 @@ providers:
       qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
         context_length: 262144
       qwen4-35b-a3b-ultra:
+        context_length: 262144
+      unsloth-ud-iq1_m:
+        context_length: 262144
+      unsloth-ud-q2_0:
         context_length: 262144
     name: strata-256k

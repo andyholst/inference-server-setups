@@ -1083,6 +1083,9 @@ cfg=$(ensure_config "$idx") || exit 3
 seal_loopfix "$cfg"
 
 if [ "$SETUP_ONLY" -eq 1 ]; then
+  # the launch preset is where `strata launch --preset` and the Hermes model ids come
+  # from (scripts/apply.sh reads these files), so writing the run config writes it too
+  ensure_preset "$FAMILY" "$MODEL" "$cfg" || true
   printf '%s: run config written: %s\n' "$PROG" "$cfg" >&2
   printf '%s\n' "$cfg"
   exit 0

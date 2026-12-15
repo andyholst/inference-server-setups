@@ -12,7 +12,7 @@ omits them — Hermes included.
 `model-presets/strata-aliases.yaml` holds the TWO route aliases the host carries — `strata` (131072) and
 `strata-256k` (262144). Both name the model the server is serving (each home's own `model.default` when
 `/v1/models` is unreachable), and the pair is a shortcut, not the model menu: the menu is the two provider rows,
-23 model ids at each context, and `model.provider: custom:strata-256k` resolves from the `providers:` entry with no
+25 model ids at each context, and `model.provider: custom:strata-256k` resolves from the `providers:` entry with no
 alias at all. An earlier install wrote 48 aliases — one per build per context — which restated that menu a third
 time (`strata` was byte-identical to `strata-ud-iq3_xxs`, as was its `-256k` twin) and implied 23 builds were
 selectable when the server holds one at a time. `scripts/apply.sh` writes the aliases map wholesale, which is what
@@ -24,13 +24,13 @@ keys, paths or profile/personal settings (plugins, skills, approvals, kanban, te
 on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
 matches `model-presets/strata-aliases.yaml` alias for alias (2 aliases: `strata` at 131072, `strata-256k` at 262144).
 There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
-same 23 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
+same 25 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
 (`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
 
 **The two providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
 `(base_url, credential, api_mode, extra_headers)`, and a group keeps only its FIRST row
 (`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed a
-single `strata` row of 23 ids at 131072 and `strata-256k` was simply absent — the 262144 set was unreachable from the
+single `strata` row of 25 ids at 131072 and `strata-256k` was simply absent — the 262144 set was unreachable from the
 picker. So `strata` names the socket `127.0.0.1` and `strata-256k` names it `localhost`: same loopback listener
 (`localhost` resolves `::1` first, that attempt is refused, the connect falls back — measured `200` from
 `127.0.0.1`), different grouping key, two rows. `scripts/apply.sh --hermes` writes exactly that pair; setting the two

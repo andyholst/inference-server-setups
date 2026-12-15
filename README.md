@@ -497,7 +497,7 @@ model:
       context_window: 262144    # the 256K preset
 ```
 
-The model menu is the two provider rows (23 ids each), and a pick there needs no alias at all: `model.provider:
+The model menu is the two provider rows (25 ids each), and a pick there needs no alias at all: `model.provider:
 custom:strata-256k` resolves from the `providers:` entry. The aliases are the two names worth typing —
 `hermes -m strata` / `hermes -m strata-256k` — and both name the build the server is serving when `apply.sh` runs
 (or the home's own `model.default` when `/v1/models` is unreachable), so an alias never points at an id that answers
@@ -547,7 +547,7 @@ removing it was measured to leave every route's resolved window unchanged.
 That spelling split is not cosmetic: `/model` is built from `providers:` rows grouped by
 `(base_url, credential, api_mode, extra_headers)` and a group keeps only its FIRST row
 (`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed one
-`strata` row of 23 ids at 131072 and `strata-256k` was missing entirely — the 262144 set was unreachable from the
+`strata` row of 25 ids at 131072 and `strata-256k` was missing entirely — the 262144 set was unreachable from the
 picker, while `-m strata-256k` still worked through the alias. Setting the two `base_url` values equal brings the
 bug back; `scripts/apply.sh --hermes` writes the split pair into every home.
 

@@ -1,7 +1,7 @@
 # Hermes model aliases for the strata server - TWO entries, one per context.
 #
 # The alias layer is a shortcut, not the model menu. The menu is the providers block
-# (strata-providers.yaml): 23 model ids at 131072 and the same 23 at 262144, one picker
+# (strata-providers.yaml): 25 model ids at 131072 and the same 25 at 262144, one picker
 # row per context. A per-model alias per context repeated that menu a third time (48
 # aliases, ~9 KB per home, and `strata` was byte-identical to `strata-ud-iq3_xxs`, as was
 # its -256k twin) and implied a choice the server never has at one moment: it serves ONE
