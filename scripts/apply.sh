@@ -170,20 +170,29 @@ if [ "$HERMES" = 1 ]; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
-  # one alias per preset, named the way the model id reads: qwen4-35b-a3b-<x> -> strata-<x>,
-  # inkling-2-mini-<x> -> strata-inkling-<x>, and the context the preset launches with
+  # one alias per model and context: the <x> alias is the 128K launch, the <x>-256k
+  # alias is the same model id with a 262144 context_window. Named the way the model
+  # id reads: qwen4-35b-a3b-<x> -> strata-<x>, inkling-2-mini-<x> -> strata-inkling-<x>.
   add_alias "" strata qwen4-35b-a3b-ud-iq3_xxs 131072
+  add_alias "" strata-256k qwen4-35b-a3b-ud-iq3_xxs 262144
   while IFS='|' read -r mid ctx; do
     [ -n "$mid" ] || continue
+    # the two Q2_K_XL builds are listed in strata-serve but the engine refuses
+    # them on this GPU (sm_89) and no run config is written for them: no aliases
+    case $mid in *q2_k_xl*) continue ;; esac
     case $mid in
       qwen4-35b-a3b-*)   a=strata-${mid#qwen4-35b-a3b-} ;;
       inkling-2-mini-*)  a=strata-inkling-${mid#inkling-2-mini-} ;;
       *)                 a=strata-$mid ;;
     esac
     add_alias "" "$a" "$mid" "$ctx"
-    for p in $PROFILES; do add_alias "-p $p" "$a" "$mid" "$ctx"; done
+    add_alias "" "${a}-256k" "$mid" 262144
+    for p in $PROFILES; do
+      add_alias "-p $p" "$a" "$mid" "$ctx"
+      add_alias "-p $p" "${a}-256k" "$mid" 262144
+    done
   done <<EOF
-$(cd "$ROOT/strata/launch-presets" && for f in *.json; do
+$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); f=d["family"]; print(f+"-"+d["model"].lower()+"|"+str(d.get("context") or 131072))' "$f"
   done)
 EOF
@@ -196,10 +205,12 @@ Next:
   strata-serve --list             # what is in ~/models: ready, downloading, partial, config written
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
   strata-serve --verify           # start each downloaded model, check /health, stop it, next
-  # every model is written at >=128K context and without pictures (--vision no)
-  strata launch --preset "UD-IQ3_XXS 128K" --no-tui       # one preset per model, engine-derived
-  strata-serve --presets           # per row: is its 128K preset there, current, or missing?
-  strata-serve --context 262144 ud-iq3_xxs    # 262144 instead: no preset needed
+  # every model is written at >=128K context and without pictures (--vision no); each
+  # model has a 128K and a 256K launch preset (and a 128K / -256k Hermes alias)
+  strata launch --preset "UD-IQ3_XXS 128K" --no-tui       # one preset per model per context, engine-derived
+  strata launch --preset "UD-IQ3_XXS 256K" --no-tui       # 262144 context, same model and engine flags
+  strata-serve --presets           # per row: is its 128K/256K preset there, current, or missing?
+  strata-serve ud-iq3_xxs-256k    # the 256K row (or -n gsq-rco-iq2_s-256k, or --context 262144 gsq-rco-iq2_s)
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
   curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 
@@ -208,5 +219,6 @@ model from the installed config (including Hermes) and at every context the mode
 repeat_stop_tokens 256, reasoning_loop_recovery "stop" and reasoning_budget_tokens 16384: "recover" is inert on Qwen4
 (it searches for the long xhigh effort sentence, which the Qwen4 template never writes), so "stop" plus the budget is
 what actually ends a looping reply. An alias's context_window must match the preset the server runs with: 131072 for
-128K, 262144 for 256K -- a 256K launch also writes 262144 into the installed config's --max-context.
+the 128K alias, 262144 for its -256k alias -- a 256K launch writes 262144 into the installed config's --max-context,
+and a 128K launch writes 131072 back. Use the alias that matches the context the server was started at.
 NEXT

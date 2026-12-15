@@ -17,10 +17,14 @@
 # work a first `strata launch --model-path` does, once per model.
 #
 # Usage:
-#   strata-serve                        pick a model from a list (fzf/gum/numbered)
+#   strata-serve                        pick a model from a list (fzf/gum/numbered);
+#                                       every model appears twice: 128K and 256K
 #   strata-serve <model> [serve flags]  start one directly, e.g.
 #                                       strata-serve gsq-rco-iq2_s --port 8080
-#   strata-serve --list                 show every model and whether it is ready
+#                                       (defaults to 128K; add -256k, e.g.
+#                                       gsq-rco-iq2_s-256k, for 256K)
+#   strata-serve --list                 show every model at 128K and 256K, and
+#                                       whether it is ready
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
 #   strata-serve --setup-only <model>   write the run config (parameters) and stop
@@ -106,16 +110,41 @@ ENTRIES=(
   # own update (.v2-old + .v3-update) is what replaces it.
 )
 
+# The list above is the set of served models; each one is listed twice, at 128K
+# (131072, the context every model has always served at) and at 256K (262144).
+# Keeping the 128K rows first preserves their numbers (01..25) and the 256K rows
+# follow in the same order, so both contexts exist side by side for every model.
+BASE_ENTRIES=("${ENTRIES[@]}")
+ENTRIES=()
+for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|131072"); done
+for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|262144"); done
+unset BASE_ENTRIES __row
+
 # A row with the wrong number of fields would leak one of them into the setup
 # arguments (a new field, an empty extra left out), so check the shape once.
 for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
   IFS='|' read -r -a __fields <<<"${ENTRIES[$i]}"
-  if [ "${#__fields[@]}" -ne 7 ]; then
-    printf '%s: row %d has %d fields, want 7 (family|model|kind|folder|file|extras|quant)\n' \
+  if [ "${#__fields[@]}" -ne 8 ]; then
+    printf '%s: row %d has %d fields, want 8 (family|model|kind|folder|file|extras|quant|context)\n' \
       "$PROG" $((i + 1)) "${#__fields[@]}" >&2
     exit 9
   fi
 done
+
+ctx_label() {
+  case "$1" in
+    131072) printf '128K' ;;
+    262144) printf '256K' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+ctx_slug() {
+  case "$1" in
+    131072) printf '128k' ;;
+    262144) printf '256k' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 
 usage() { awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
@@ -179,7 +208,7 @@ pin_for() {  # file-name
 # thing the wrapper does: 128K, no pictures, and the engine flags the run config was
 # written with (the path-bearing ones stay out — a preset is not a config copy).
 PRESET_DIR=${STRATA_PRESET_DIR:-$HOME/.config/strata/launch-presets}
-preset_file() { printf '%s/%s-%s-128k.json\n' "$PRESET_DIR" "$1" "$(lower "$2")"; }
+preset_file() { printf '%s/%s-%s-%s.json\n' "$PRESET_DIR" "$1" "$(lower "$2")" "$(ctx_slug "${3:-131072}")"; }
 
 # The preset's engine flags, derived from the run config's args: everything except the
 # paths (the launcher resolves those from family/model) and the context (a top-level
@@ -209,21 +238,23 @@ PY
 
 # ensure_preset <family> <model> <cfg>: write the preset when it is not there yet
 ensure_preset() {
-  local f j ctx extra
-  f=$(preset_file "$1" "$2"); [ -e "$f" ] && return 0
+  local f j ctx extra label
   [ -f "$3" ] || return 1
   j=$(preset_extra "$3") || return 1
   [ -n "$j" ] || return 1
   ctx=$(printf '%s' "$j" | python3 -c 'import json,sys; print(json.load(sys.stdin)["context"])' 2>/dev/null) || return 1
+  ctx=${ctx:-131072}
+  label=$(ctx_label "$ctx")
+  f=$(preset_file "$1" "$2" "$ctx"); [ -e "$f" ] && return 0
   extra=$(printf '%s' "$j" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["extra"]))' 2>/dev/null) || return 1
   mkdir -p "$PRESET_DIR"
-  jq -n --arg fam "$1" --arg model "$2" --argjson ctx "${ctx:-131072}" --argjson extra "${extra:-{\}}" '{
+  jq -n --arg fam "$1" --arg model "$2" --arg label "$label" --argjson ctx "$ctx" --argjson extra "${extra:-{\}}" '{
     access: "local", api_key: null, context: $ctx, created: null, custom_id: null,
     custom_label: null, data_dir: null, dfly_model: null, draft_tokens: null,
     draft_vocab: null, drafting: null, effort: null, engine_path: null, expert_skip: null,
     expert_vram: null, extra: $extra, family: $fam, gpu_roles: null, gpus: null, kv: null,
     last_used: null, listen: null, loop: null, model: $model, model_path: null, mtp: null,
-    name: (($fam + "-" + $model) | ascii_downcase) + " 128K", pack_path: null, parallel: null, ple: null, port: 8080,
+    name: (($fam + "-" + $model) | ascii_downcase) + " " + $label, pack_path: null, parallel: null, ple: null, port: 8080,
     ram_budget: null, resident_experts: false, schema: "strata.launch/1",
     split_engine: null, thinking: null, tier: null, tune: "skip", tune_allow_small: false,
     tuned_at: null, tuned_preset: null, turbo_ssd: false, vision: "off", vram_budget: null
@@ -231,15 +262,18 @@ ensure_preset() {
   printf '%s: wrote %s\n' "$PROG" "${f#"$HOME"/}" >&2
 }
 
-# preset_state <family> <model> <cfg> -> ok | missing | stale:<ctx> | no-config
+# preset_state <family> <model> <cfg> [context] -> ok | missing | stale:<ctx> | no-config
 preset_state() {
-  local f ctx want
-  f=$(preset_file "$1" "$2")
+  local f ctx want=${4:-}
   [ -f "$3" ] || { printf 'no-config'; return; }
+  if [ -z "$want" ]; then
+    want=$(preset_extra "$3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["context"])' 2>/dev/null)
+  fi
+  want=${want:-131072}
+  f=$(preset_file "$1" "$2" "$want")
   [ -f "$f" ] || { printf 'missing'; return; }
   ctx=$(jq -r '.context // empty' "$f" 2>/dev/null)
-  want=$(preset_extra "$3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["context"])' 2>/dev/null)
-  [ -n "$want" ] && [ "$ctx" != "$want" ] && { printf 'stale:%s' "$ctx"; return; }
+  [ "$ctx" != "$want" ] && { printf 'stale:%s' "$ctx"; return; }
   printf 'ok'
 }
 
@@ -332,28 +366,29 @@ model_state() {  # folder primary "quant label"
 }
 
 row_line() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra quant state tag cfg cfgtag disp
-  read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
+  local i=$1 IFS='|' family model kind rel primary extra quant ctx state tag cfg cfgtag disp
+  read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$i]}"
   state=$(model_state "$rel" "$primary" "$quant")
   tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
   cfgtag=$(cfg_tag_for "$rel")
   disp="$model$cfgtag"
   if config_for "$family" "$model" "$cfgtag" >/dev/null; then cfg='cfg:yes'; else cfg='cfg:no '; fi
-  printf '%02d  %-11s  %-16s  %-16s  %-7s  %-7s  %s\n' \
-    $((i + 1)) "${state^^}" "$disp" "$quant" "$tag" "$cfg" "$rel"
+  printf '%02d  %-11s  %-16s  %-16s  %-4s  %-7s  %-7s  %s\n' \
+    $((i + 1)) "${state^^}" "$disp" "$quant" "$(ctx_label "$ctx")" "$tag" "$cfg" "$rel"
 }
 
 print_list() {
-  printf '%-4s %-11s %-16s %-16s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'FILES' 'CONFIG' 'FOLDER' 
-  local i
+  printf '%-4s %-11s %-16s %-16s %-4s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'CTX' 'FILES' 'CONFIG' 'FOLDER'
+  local i half=$(( ${#ENTRIES[@]} / 2 ))
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
-  printf '\nmodels root %s\ndata folder %s\nrun configs %s\ndownloads still running: tail -f %s/fetch.log\n' \
-    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$MODELS_ROOT"
+  printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K (add -256k to a name, or --context 262144)\ndownloads still running: tail -f %s/fetch.log\n' \
+    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$half" $((half + 1)) "${#ENTRIES[@]}" "$MODELS_ROOT"
 }
 
 # Every word of a selector (split on - / _ and space) has to appear in the row's
-# "family/model/folder" key, so "qwen4-35b-a3b-ud-q4_k_xl" picks the qwen4 row
-# and not the inkling one with the same folder name.
+# "family/model/folder <context>" key, so "qwen4-35b-a3b-ud-q4_k_xl" picks the
+# qwen4 row and not the inkling one with the same folder name, and "...-256k"
+# picks the 256K twin.
 selector_names_row() {  # low-selector, key
   local t key
   local IFS=$' \t\n'          # resolve_selector runs with IFS='|'
@@ -369,8 +404,12 @@ selector_names_row() {  # low-selector, key
 
 # Match a command-line selector against a model: exact model name, exact
 # "family/<folder>", exact folder name, or a unique substring of those.
+# Every model exists at 128K and 256K; the selector narrows the context:
+#   - a "256k"/"262144" token (or -256k suffix) picks the 256K row,
+#   - a "128k"/"131072" token picks the 128K row,
+#   - otherwise an explicit --context picks its row, else 128K is the default.
 resolve_selector() {
-  local sel=$1 low hits=() fhits=() i IFS='|' family model kind rel primary extra quant
+  local sel=$1 low hits=() fhits=() i IFS='|' family model kind rel primary extra quant ctx
   case "$sel" in
     '' | *[!0-9]*) ;;
     *)
@@ -382,17 +421,29 @@ resolve_selector() {
       ;;
   esac
   low=$(lower "$sel")
+  local req=${CTX_EXPLICIT:-} t
+  local IFS=$' \t\n'
+  for t in $(printf '%s' "$low" | tr -- '-/_' '   '); do
+    case "$t" in
+      128k | 131072) req=131072 ;;
+      256k | 262144) req=262144 ;;
+    esac
+  done
+  req=${req:-${MIN_CONTEXT:-131072}}
+  local IFS='|'
   # A selector that names a folder exactly picks that row first: "compact" is
   # the v2 tier's folder, even though the v3 row's model name is also Compact.
   # Only a single exact folder hit takes the shortcut (ud-q4_k_xl exists under
   # two families and stays ambiguous).
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-    read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
+    read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$i]}"
+    [ "$ctx" = "$req" ] || continue
     [ "$low" = "$(lower "${rel##*/}")" ] && fhits+=("$i")
   done
   if [ ${#fhits[@]} -eq 1 ]; then printf '%s' "${fhits[0]}"; return 0; fi
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-    read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
+    read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$i]}"
+    [ "$ctx" = "$req" ] || continue
     case "$low" in
       "$(lower "$model")" | "$(lower "$family")/${rel##*/}" | "${rel##*/}") hits+=("$i") ;;
     esac
@@ -404,15 +455,16 @@ resolve_selector() {
     # -- settles it when every word of it names that one row.
     local keep=() h
     for h in "${hits[@]}"; do
-      read -r family model kind rel primary extra quant <<<"${ENTRIES[$h]}"
-      selector_names_row "$low" "$family/$model/${rel##*/}" && keep+=("$h")
+      read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$h]}"
+      selector_names_row "$low" "$family/$model/${rel##*/} $(ctx_slug "$ctx")" && keep+=("$h")
     done
     hits=("${keep[@]}")
     if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   else
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-      read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
-      selector_names_row "$low" "$family/$model/${rel##*/}" && hits+=("$i")
+      read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$i]}"
+      [ "$ctx" = "$req" ] || continue
+      selector_names_row "$low" "$family/$model/${rel##*/} $(ctx_slug "$ctx")" && hits+=("$i")
     done
     if [ ${#hits[@]} -eq 1 ]; then printf '%s' "${hits[0]}"; return 0; fi
   fi
@@ -521,12 +573,29 @@ seal_loopfix() {  # run-config path
   fi
 }
 
+# The context a run config was written for (its --max-context / --context argument).
+config_ctx() {
+  jq -r '(.args as $a | [range(0; (($a|length)-1)) as $j
+    | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx" or $a[$j] == "--context")
+    | $a[$j+1]] | first) // empty' "$1" 2>/dev/null
+}
+
 ensure_config() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra quant dir src cfg cfgtag base newcfg written
-  read -r family model kind rel primary extra quant <<<"${ENTRIES[$i]}"
+  local i=$1 IFS='|' family model kind rel primary extra quant rowctx dir src cfg cfgtag base newcfg written curctx
+  read -r family model kind rel primary extra quant rowctx <<<"${ENTRIES[$i]}"
   dir="$MODELS_ROOT/$rel"
   cfgtag=$(cfg_tag_for "$rel")
   if cfg=$(config_for "$family" "$model" "$cfgtag"); then
+    # One run config serves one model at one context: when the row asks for the
+    # other context (128K vs 256K), rewrite it with --context for that row.
+    curctx=$(config_ctx "$cfg")
+    if [ -n "$curctx" ] && [ "$curctx" != "$CTX" ]; then
+      printf '==> %s run config is written for %s context; rewriting it for %s\n' \
+        "$model" "$curctx" "$CTX" >&2
+      rm -f -- "$cfg"; cfg=''
+    fi
+  fi
+  if [ -n "$cfg" ]; then
     # every model here is served without pictures, so a config that still has
     # them (written before this rule, or by setup on its own) is rewritten once
     case "$(jq -r '.args | join(" ")' "$cfg" 2>/dev/null)" in
@@ -686,17 +755,18 @@ done
 # so instead of leaning on setup's default: Hermes budgets against what the run
 # config asks for, so a smaller window is refused rather than written.
 MIN_CONTEXT=${STRATA_SERVE_MIN_CONTEXT:-131072}
-CTX=$MIN_CONTEXT
+CTX_EXPLICIT=''
 if [ ${#GEN_ARGS[@]} -gt 0 ]; then
   __gen=()
   for ((i = 0; i < ${#GEN_ARGS[@]}; i++)); do
     if [ "${GEN_ARGS[$i]}" = --context ] && [ $((i + 1)) -lt ${#GEN_ARGS[@]} ]; then
-      CTX=${GEN_ARGS[$((i + 1))]}; i=$((i + 1)); continue
+      CTX_EXPLICIT=${GEN_ARGS[$((i + 1))]}; i=$((i + 1)); continue
     fi
     __gen+=("${GEN_ARGS[$i]}")
   done
   GEN_ARGS=("${__gen[@]}")
 fi
+CTX=${CTX_EXPLICIT:-$MIN_CONTEXT}
 case "$CTX" in
   '' | *[!0-9]*) printf '%s: --context wants a number of tokens, got "%s"\n' "$PROG" "$CTX" >&2; exit 2 ;;
 esac
@@ -722,14 +792,18 @@ if [ "$VERIFY" -eq 1 ]; then
       vidx+=("$i")
     done
   else
-    for ((i = 0; i < ${#ENTRIES[@]}; i++)); do vidx+=("$i"); done
+    for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+      IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
+      [ "$RCTX" = "$MIN_CONTEXT" ] || continue
+      vidx+=("$i")
+    done
   fi
   vport=${STRATA_SERVE_VERIFY_PORT:-8090}
   vtimeout=${STRATA_SERVE_VERIFY_TIMEOUT:-240}
   vfail=0
   for i in "${vidx[@]}"; do
-    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
-    vdisp="$MODEL$(cfg_tag_for "$REL")"
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
+    vdisp="$MODEL$(cfg_tag_for "$REL") $(ctx_label "$RCTX")"
     STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
     if [ "$STATE" != ready ]; then
       printf 'row %02d  %-16s skipped (%s)\n' $((i + 1)) "$vdisp" "$STATE"
@@ -786,20 +860,20 @@ if [ "$VERIFY" -eq 1 ]; then
   exit $((vfail > 0))
 fi
 
-# --presets: does every model this wrapper serves have its 128K launch preset, and does
-# the preset's context match the run config? Presets are what `strata launch --preset
-# "<name>"` starts, so a missing or stale one is a second path to the same model that
-# would start it differently.
+# --presets: does every model this wrapper serves have its launch preset at both
+# 128K and 256K, and does the preset's context match the row it belongs to? Presets
+# are what `strata launch --preset "<name>"` starts, so a missing or stale one is a
+# second path to the same model that would start it differently.
 if [ "$PRESETS" -eq 1 ]; then
   printf '#    MODEL                          PRESET                                STATE\n'
   missing=0 noconfig=0
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
     cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg=''
-    st=$(preset_state "$FAMILY" "$MODEL" "${cfg:-/nonexistent}")
+    st=$(preset_state "$FAMILY" "$MODEL" "${cfg:-/nonexistent}" "$RCTX")
     case $st in ok) ;; no-config) noconfig=$((noconfig + 1)) ;; *) missing=$((missing + 1)) ;; esac
     printf '%02d  %-30s %-37s %s\n' $((i + 1)) "${MODEL}$(cfg_tag_for "$REL")" \
-      "$(basename "$(preset_file "$FAMILY" "$MODEL")")" "$st"
+      "$(basename "$(preset_file "$FAMILY" "$MODEL" "$RCTX")")" "$st"
   done
   printf '\n%d row(s) missing a preset, %d without a run config to check against\n' "$missing" "${noconfig:-0}"
   exit 0
@@ -820,8 +894,10 @@ if [ "$TUNE" -eq 1 ]; then
     done
   else
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
-      IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+      IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
       case "$FAMILY" in inkling*) continue ;; esac
+      # tune syncs 128K presets only; the 256K twin is the same settings at 262144
+      [ "$RCTX" = "$MIN_CONTEXT" ] || continue
       tidx+=("$i")
     done
   fi
@@ -849,7 +925,7 @@ if [ "$TUNE" -eq 1 ]; then
 
   tdone=0 tsynced=0 tskipped=0 tfailed=0
   for i in "${tidx[@]}"; do
-    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$i]}"
+    IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
     if ! cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")"); then
       printf '==> %s: skipped (no run config; write one with --setup-only first)\n' "$MODEL" >&2
       tskipped=$((tskipped + 1)); continue
@@ -941,7 +1017,10 @@ else
   idx=$(resolve_selector "$SEL") || exit 2
 fi
 
-IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT <<<"${ENTRIES[$idx]}"
+IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT ROW_CTX <<<"${ENTRIES[$idx]}"
+# an explicit --context wins over the row's own context; otherwise the row
+# chosen (128K by default, or a -256k row) is what the run config is written for
+if [ -z "$CTX_EXPLICIT" ]; then CTX=$ROW_CTX; fi
 STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
 
 if [ "$LIST" -eq 1 ]; then row_line "$idx"; exit 0; fi

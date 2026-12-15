@@ -1,0 +1,12 @@
+{
+ "context": 262144,
+ "model": "GSQ-RCO-Q2_K_XL",
+ "family": "qwen4-35b-a3b",
+ "name": "qwen4-35b-a3b-gsq-rco-q2_k_xl 256K",
+ "port": 8080,
+ "vision": "off",
+ "tune": "skip",
+ "custom_label": "estimate: engine refuses this build on sm_89; flags copied from GSQ-RCO-IQ2_S",
+ "created": null,
+ "last_used": null
+}

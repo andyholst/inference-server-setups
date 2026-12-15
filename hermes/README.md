@@ -9,21 +9,24 @@ omits them — Hermes included.
 
 ## Files
 
-`model-presets/strata-aliases.yaml` holds every alias the host carries — 24 of them, one per served build plus the
-short `strata` alias — with the model id, endpoint and 131072 context window. It is generated from a live
+`model-presets/strata-aliases.yaml` holds every alias the host carries — 48 of them, one per served build per
+context plus the short `strata` / `strata-256k` pair: the `<name>` alias carries the model id, endpoint and 131072
+context window (128K), and the `<name>-256k` alias the same model id with 262144 (256K). It is generated from a live
 `config.yaml`, so it records what an install leaves behind; `scripts/apply.sh` writes the same set by walking
-`strata/launch-presets/*.json` (one preset per served model, each with its own context), which is the source the
-aliases are derived from.
+`strata/launch-presets/*-128k.json` and pairing each with its `-256k` preset.
 
 `profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
 only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API keys, paths or
 profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes on the host
 (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it matches
-`model-presets/strata-aliases.yaml` alias for alias (24 aliases, 23 provider models, context 131072).
+`model-presets/strata-aliases.yaml` alias for alias (48 aliases, 23 provider models, both contexts: 24 aliases at
+131072 and 24 at 262144). The providers list itself stays one entry per model id at 131072; the context window for
+a 256K run comes from the `-256k` alias's `context_window: 262144`.
 
-There are no 256K fragments: a 262144 run is `strata-serve <row> --context 262144`, which writes
-`--max-context 262144` into the installed run config and into `args_written`, so nothing has to be shipped for it.
-An alias's `context_window` must match whatever context the engine it points at is actually serving.
+A 262144 run is `strata-serve <row>-256k` (or `--context 262144`), which writes `--max-context 262144` into the
+installed run config and into `args_written`; a 128K launch writes 131072 back. An alias's `context_window` must
+match whatever context the engine it points at is actually serving: use the `-256k` alias while the 256K row runs,
+the plain alias while the 128K row runs.
 The README's "Using it from Hermes" has the per-profile command if another machine still disagrees with
 `/v1/models` → `max_model_len`.
 

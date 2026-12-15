@@ -14,14 +14,18 @@ Every setup here is the artifact that was actually running, copied verbatim — 
 
 The first row is the tuned IQ3_S install. The second is the IQ2_S install at 128K, the fastest measured here.
 
-**The 256K presets are gone from this repo (2026-12-12).** They are not shipped and not used: the wrapper writes
-`--max-context` from `--context` (`strata-serve --context 262144`), so a 262144 run needs no preset file. Mentions of
-a 256K setup below are the measurements taken while those presets existed; where they name a preset path, that path is
-historical.
+Both served models are listed at **two contexts**: 128K (131072) and 256K (262144). The wrapper's model list carries
+each of the 25 builds twice (rows 01-25 are 128K, rows 26-50 the same models at 256K), `strata/launch-presets/` ships
+a preset for each build at each context (50 files), and every Hermes home gets a 128K alias (`strata-<name>`,
+`context_window: 131072`) and a 256K alias (`strata-<name>-256k`, `context_window: 262144`).
 
-The anti-repetition sampling and the loop guards are per model, not per context, and both IQ2_S presets load the same
-block. The context is written into the installed run config by the launcher (`args` → `--max-context`), so whichever
-preset started the engine last is the context the config records, and an alias's `context_window` must match it.
+A 256K row is the 128K row with the context changed: `strata-serve <name>-256k`, `strata-serve --context 262144
+<name>`, or a 256K row number (26-50) starts the same model with `--context 262144` and writes 262144 into the
+installed run config's `--max-context` (in `args` and `args_written`); a 128K launch writes 131072 back. The
+sampling block and loop guards are per model, so both contexts load the same one. Use the Hermes alias whose
+`context_window` matches the context the server was started at. The measurement sections below were taken while the
+first 256K preset set existed; where they name a preset path, that path is historical, and the 256K presets are
+shipped again in this repo.
 
 Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
@@ -29,12 +33,13 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 
 ```
 strata/
-  launch-presets/*.json                                  one 128K preset per served model (25): context 131072,
-                                                         vision off, and the engine flags that model's run config
-                                                         was written with. Name is "<model id> 128K" and the file
-                                                         is slug(name).json, which is how `strata launch --preset`
-                                                         looks one up. `strata-serve --presets` reports the ones
-                                                         whose context drifted from their run config.
+  launch-presets/*.json                                  one preset per served model per context (50): 25 at 128K
+                                                         (context 131072) and the same 25 at 256K (context 262144).
+                                                         Vision off, and the engine flags that model's run config
+                                                         was written with. Name is "<model id> 128K" / "<model
+                                                         id> 256K" and the file is slug(name).json, which is how
+                                                         `strata launch --preset` looks one up. `strata-serve
+                                                         --presets` reports any preset missing or stale for its row.
   model-configs/strata-qwen4-35b-a3b-gsq-rco-iq3_s.json   the installed run config (sampling, repeat_stop_tokens,
                                                          reasoning_loop_recovery "stop", reasoning_budget_tokens
                                                          16384, --max-context 131072 in args and args_written)
@@ -51,12 +56,13 @@ hermes/
                                                           auxiliary, delegation, compression, context; no keys/paths)
 scripts/
   apply.sh                                                installs the presets, the run configs, the wrapper and
-                                                          the download scripts, then writes one Hermes alias per
-                                                          preset into every home; prunes its own backups
-  strata-serve                                            lists the builds in ~/models, writes the picked
-                                                          model's default run config (parameters only, no
-                                                          download), keeps its 128K preset current and starts
-                                                          `strata serve --profile`
+                                                         the download scripts, then writes a 128K and a -256k
+                                                         Hermes alias per model into every home; prunes its own
+                                                         backups
+  strata-serve                                            lists the builds in ~/models at both contexts (128K and
+                                                         256K), writes the picked model's run config for the
+                                                         chosen context (parameters only, no download), keeps its
+                                                         presets current and starts `strata serve --profile`
 models/
   DOWNLOAD-COMMANDS.md                                    the download plan for ~/models: folder layout,
                                                           sources and pinned revisions
@@ -74,7 +80,7 @@ next serve, silently reverting v3 to v2.
 
 There is no 256K tuning-preset record on purpose: the sweep measured at 131072, and `--spec 3` is carried into
 the 256K preset as a launch flag rather than copied into a tuning record that would claim a measurement never
-taken at that context.
+taken at that context (the shipped 256K presets carry the same engine flags as their 128K twin).
 
 ## What was tuned, and why
 
