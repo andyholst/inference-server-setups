@@ -44,26 +44,6 @@ with the pinned per-file commands in [models/DOWNLOAD-COMMANDS.md](models/DOWNLO
 [Adding a model to the menu](#adding-a-model-to-the-menu--the-five-steps). Every script's flags, env vars and exit
 codes: [docs/scripts.md](docs/scripts.md).
 
-## Shipped setups
-
-| Setup | Model | Context | Engine |
-|---|---|---|---|
-| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA |
-| `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter |
-
-Also served: Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three shards each with one
-shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`; run configs:
-`strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
-
-Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
-[docs/benchmarks.md](docs/benchmarks.md).
-
-Every build is served at **two contexts** — 128K (131072) and 256K (262144): 27 builds × 2 = 54 launch presets,
-menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that menu as two provider rows
-(`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
-on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
-`<id>-256k` answers 404.
-
 ## Layout
 
 ```
@@ -151,6 +131,8 @@ for a truncated file. None of those blocks `apply.sh` — the id appears in the 
 
 `~/bin/strata-serve` (kept here as `scripts/strata-serve`) is the non-TUI counterpart of `strata launch`: it lists
 the builds in `~/models` and, for the one picked, writes that model's run config and starts `strata serve --profile`.
+Rows 01-27 are the builds at 128K, 28-54 the same builds at 256K; what each row is made of:
+[docs/setups.md](docs/setups.md).
 
 ```sh
 strata-serve                       # picker (fzf, then gum, then numbers) -> run config -> strata serve
@@ -256,6 +238,7 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `docs/scripts.md` | every flag, env var and exit code of `apply.sh`, `strata-serve` and the four fetch scripts |
 | `models/DOWNLOAD-COMMANDS.md` | the pinned revision and exact `hf` command for every file in `~/models` |
 | `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
+| `docs/setups.md` | which builds ship here, at which contexts, and what the menu rows are |
 | `docs/benchmarks.md` | measured decode/prefill per build, the tuning levers with what each bought, and `scripts/bench.sh` |
 | `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |
 | `scripts/strata-serve` header | every flag and env knob of the picker/service wrapper |
