@@ -9,6 +9,8 @@
 #   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
 #                                         the same model ids strata serve reports) and the two route
 #                                         aliases (strata, strata-256k) into the Hermes homes listed below
+#                                         then verify every home's model.default against /v1/models.
+#                                         One `hermes` call per key per home: 19 homes take ~2-4 minutes.
 #
 # Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
 set -eu
@@ -231,11 +233,13 @@ verify_defaults() {   # verify_defaults -> 0 when every home defaults to the ser
     return 0
   fi
   vid=${vserved%%|*}; vbad=0
-  for vflag in "" $(for p in $PROFILES; do printf -- '-p %s ' "$p"; done); do
+  # one flag per home: a bare word list would split `-p <profile>` into two iterations
+  for vp in "" $PROFILES; do
+    vflag=""; [ -n "$vp" ] && vflag="-p $vp"
     # shellcheck disable=SC2086
     vgot=$(hermes $vflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
     if [ "$vgot" != "$vid" ]; then
-      echo "MISMATCH ${vflag:-default}: model.default=$vgot but the server serves $vid" >&2
+      echo "MISMATCH ${vp:-default}: model.default=${vgot:-unset} but the server serves $vid" >&2
       vbad=1
     fi
   done
