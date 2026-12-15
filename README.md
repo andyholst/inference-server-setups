@@ -241,7 +241,7 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `docs/scripts.md` | every flag, env var and exit code of `apply.sh`, `strata-serve` and the four fetch scripts |
 | `models/DOWNLOAD-COMMANDS.md` | the pinned revision and exact `hf` command for every file in `~/models` |
 | `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
-| `docs/measurements.md` | the `strata tune auto` sweep, the running 256K setup, the KV-residency experiment |
+| `docs/benchmarks.md` | measured decode/prefill per build, the tuning levers with what each bought, and `scripts/bench.sh` |
 | `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |
 | `scripts/strata-serve` header | every flag and env knob of the picker/service wrapper |
 | `scripts/apply.sh` header | what each mode installs, and which homes `--hermes` writes |

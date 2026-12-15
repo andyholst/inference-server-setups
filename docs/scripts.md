@@ -12,6 +12,7 @@ form of what is below.
 | `models/fetch-qwen4.sh` | `~/models/fetch-qwen4.sh` | Qwen4-35B-A3B quants + the `.strata` tiers, pinned revisions |
 | `models/fetch-inkling.sh` | `~/models/fetch-inkling.sh` | Inkling-2-Mini builds, pinned revisions |
 | `models/fetch-flashnext.sh` | `~/models/fetch-flashnext.sh` | Qwen3.8-Flash-Next UD-IQ1_M + UD-Q2_0, one shared n-gram table |
+| `scripts/bench.sh` | run from the repo | measures a running server: decode tok/s, prefill, `--row` for `docs/benchmarks.md` |
 
 ---
 
