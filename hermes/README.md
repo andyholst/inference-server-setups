@@ -9,18 +9,21 @@ omits them — Hermes included.
 
 ## Files
 
-`model-presets/strata-aliases.yaml` holds every alias the host carries — 48 of them, one per served build per
-context plus the short `strata` / `strata-256k` pair: the `<name>` alias carries the model id, endpoint and 131072
-context window (128K), and the `<name>-256k` alias the same model id with 262144 (256K). It is generated from a live
-`config.yaml`, so it records what an install leaves behind; `scripts/apply.sh` writes the same set by walking
-`strata/launch-presets/*-128k.json` and pairing each with its `-256k` preset.
+`model-presets/strata-aliases.yaml` holds the TWO route aliases the host carries — `strata` (131072) and
+`strata-256k` (262144). Both name the model the server is serving (each home's own `model.default` when
+`/v1/models` is unreachable), and the pair is a shortcut, not the model menu: the menu is the two provider rows,
+23 model ids at each context, and `model.provider: custom:strata-256k` resolves from the `providers:` entry with no
+alias at all. An earlier install wrote 48 aliases — one per build per context — which restated that menu a third
+time (`strata` was byte-identical to `strata-ud-iq3_xxs`, as was its `-256k` twin) and implied 23 builds were
+selectable when the server holds one at a time. `scripts/apply.sh` writes the aliases map wholesale, which is what
+purges them.
 
 `profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
 only `model`, `model_overrides`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
 keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
 on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
-matches `model-presets/strata-aliases.yaml` alias for alias (48 aliases, both contexts: 24 aliases at 131072 and 24
-at 262144). There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
+matches `model-presets/strata-aliases.yaml` alias for alias (2 aliases: `strata` at 131072, `strata-256k` at 262144).
+There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
 same 23 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
 (`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
 
@@ -61,7 +64,7 @@ The README's "Using it from Hermes" has the per-profile command if another machi
 `hermes config set` is the supported path (the file itself is protected from direct edits):
 
 ```sh
-K=model.aliases.strata-gsq-rco-iq3_s
+K=model.aliases.strata        # or model.aliases.strata-256k
 # every home on this host: "" is the default profile, the rest live under profiles/
 for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
          llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
@@ -69,7 +72,7 @@ for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-l
          llgenie-pr-reviever llgenie-product-manager llgenie-security llgenie-status-keeper \
          probe-lane-2836 singularity; do
   P=""; [ -n "$p" ] && P="-p $p"
-  hermes $P config set $K.model         qwen4-35b-a3b-gsq-rco-iq3_s --force
+  hermes $P config set $K.model         qwen4-35b-a3b-ukisai-gsq-rco-iq3_s --force
   hermes $P config set $K.provider      custom                        --force
   hermes $P config set $K.base_url      http://127.0.0.1:8080/v1      --force
   hermes $P config set $K.key_env       STRATA_API_KEY                --force
@@ -77,10 +80,12 @@ for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-l
 done
 ```
 
-Then select it per run: `hermes -p <profile> -m strata-gsq-rco-iq3_s`.
+Then select it per run: `hermes -p <profile> -m strata` (or `-m strata-256k`).
 
 `./scripts/apply.sh --hermes` is the whole thing in one call: it writes both providers
-(`strata` 131072, `strata-256k` 262144 — same ids, as `strata serve` spells them) and every alias into every home.
+(`strata` 131072, `strata-256k` 262144 — same ids, as `strata serve` spells them), the two route aliases, and the
+served model as each home's `model.default`/`model.provider`/`model.context_window`, then re-reads `/v1/models` and
+fails if any home's default is an id the server would 404.
 
 The alias must not claim more context than the server reports (`/v1/models` → `max_model_len`), or a long session
 runs past what the engine holds and the oldest turns are dropped — one of the documented causes of looping.

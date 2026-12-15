@@ -6,11 +6,15 @@
 # profile/personal settings (plugins, skills, approvals, kanban, telemetry,
 # update paths, etc.) are included.
 #
-# All 19 Hermes homes on the host (default + 18 profiles under profiles/) carry
-# the identical model/provider block: same default model, same 48 aliases (each
-# served model at 128K and 256K), and TWO custom providers - `strata` at 131072 and
-# `strata-256k` at 262144 - each listing the same 23 model ids
-# exactly as `strata serve` reports them. No model id carries a -256k suffix.
+# All 19 Hermes homes on the host (default + 18 profiles under profiles/) carry the
+# identical model/provider block: same default model, TWO route aliases (`strata` at
+# 131072, `strata-256k` at 262144 - both naming the model the server serves), and TWO
+# custom providers - `strata` at 131072 and `strata-256k` at 262144 - each listing the
+# same 23 model ids exactly as `strata serve` reports them. No model id carries a -256k
+# suffix. An alias is a shortcut, not the model menu: per-model aliases (48, one per
+# build per context) were dropped because they restated the provider menu and implied
+# a choice the server never has at one moment - it serves one model at a time and
+# answers 404 "not loaded; currently serving <id>" for the rest.
 #
 # Compaction follows the model you pick, at the context it resolves to:
 #  - compression.threshold 0.75 and NO absolute threshold_tokens cap (98304 would stop a
@@ -21,9 +25,10 @@
 #    server is not serving
 #  - delegation carries no model/provider: children inherit the parent route
 #  - model_overrides is keyed by provider name (strata, custom:strata, strata-256k,
-#    custom:strata-256k): the URL-scoped custom_providers lookup is first-entry-wins, so two
-#    providers on one port cannot be told apart by base_url alone
-#
+#    custom:strata-256k): an explicit provider key wins before the URL-scoped lookup, and
+#    both spellings are written because a bare alias pick persists as the `custom:<name>`
+#    route while a provider-row pick stays on the provider name
+
 auxiliary:
   approval:
     provider: auto
@@ -104,295 +109,19 @@ model:
       base_url: http://127.0.0.1:8080/v1
       context_window: 131072
       key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq3_xxs
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
       provider: custom
     strata-256k:
       base_url: http://127.0.0.1:8080/v1
       context_window: 262144
       key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq3_xxs
-      provider: custom
-    strata-balanced:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-balanced
-      provider: custom
-    strata-balanced-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-balanced
-      provider: custom
-    strata-compact:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-compact
-      provider: custom
-    strata-compact-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-compact
-      provider: custom
-    strata-gsq-rco-iq2_s:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq2_s
-      provider: custom
-    strata-gsq-rco-iq2_s-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq2_s
-      provider: custom
-    strata-gsq-rco-iq2_s-abliterated:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq2_s-abliterated
-      provider: custom
-    strata-gsq-rco-iq2_s-abliterated-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq2_s-abliterated
-      provider: custom
-    strata-gsq-rco-iq3_s:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_s
-      provider: custom
-    strata-gsq-rco-iq3_s-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_s
-      provider: custom
-    strata-gsq-rco-iq3_xxs:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_xxs
-      provider: custom
-    strata-gsq-rco-iq3_xxs-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_xxs
-      provider: custom
-    strata-gsq-rco-iq3_xxs-abliterated:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated
-      provider: custom
-    strata-gsq-rco-iq3_xxs-abliterated-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated
-      provider: custom
-    strata-inkling-gsq-rco-iq3_s:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-gsq-rco-iq3_s
-      provider: custom
-    strata-inkling-gsq-rco-iq3_s-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-gsq-rco-iq3_s
-      provider: custom
-    strata-inkling-sq-10:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-10
-      provider: custom
-    strata-inkling-sq-10-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-10
-      provider: custom
-    strata-inkling-sq-15:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-15
-      provider: custom
-    strata-inkling-sq-15-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-15
-      provider: custom
-    strata-inkling-sq-20:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-20
-      provider: custom
-    strata-inkling-sq-20-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-sq-20
-      provider: custom
-    strata-inkling-ud-q4_k_xl:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-ud-q4_k_xl
-      provider: custom
-    strata-inkling-ud-q4_k_xl-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: inkling-2-mini-ud-q4_k_xl
-      provider: custom
-    strata-ud-iq3_xxs:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq3_xxs
-      provider: custom
-    strata-ud-iq3_xxs-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq3_xxs
-      provider: custom
-    strata-ud-iq4_xs:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq4_xs
-      provider: custom
-    strata-ud-iq4_xs-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-iq4_xs
-      provider: custom
-    strata-ud-q4_k_m:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q4_k_m
-      provider: custom
-    strata-ud-q4_k_m-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q4_k_m
-      provider: custom
-    strata-ud-q4_k_xl:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q4_k_xl
-      provider: custom
-    strata-ud-q4_k_xl-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q4_k_xl
-      provider: custom
-    strata-ud-q5_k_xl:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q5_k_xl
-      provider: custom
-    strata-ud-q5_k_xl-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q5_k_xl
-      provider: custom
-    strata-ud-q6_k_xl:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q6_k_xl
-      provider: custom
-    strata-ud-q6_k_xl-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q6_k_xl
-      provider: custom
-    strata-ud-q8_k_xl:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q8_k_xl
-      provider: custom
-    strata-ud-q8_k_xl-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ud-q8_k_xl
-      provider: custom
-    strata-ukisai-gsq-rco-iq2_s:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq2_s
-      provider: custom
-    strata-ukisai-gsq-rco-iq2_s-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq2_s
-      provider: custom
-    strata-ukisai-gsq-rco-iq3_s:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
       model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
-      provider: custom
-    strata-ukisai-gsq-rco-iq3_s-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
-      provider: custom
-    strata-ukisai-gsq-rco-iq3_xxs:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs
-      provider: custom
-    strata-ukisai-gsq-rco-iq3_xxs-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs
-      provider: custom
-    strata-ultra:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 131072
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ultra
-      provider: custom
-    strata-ultra-256k:
-      base_url: http://127.0.0.1:8080/v1
-      context_window: 262144
-      key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ultra
       provider: custom
   base_url: http://127.0.0.1:8080/v1
-  context_window: 131072
-  default: qwen4-35b-a3b-ud-iq3_xxs
+  context_window: 262144
+  default: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
   key_env: STRATA_API_KEY
-  provider: custom:strata
+  provider: custom:strata-256k
 model_overrides:
   custom:strata:
     inkling-2-mini-gsq-rco-iq3_s:
@@ -587,7 +316,7 @@ providers:
     api_mode: chat_completions
     base_url: http://127.0.0.1:8080/v1
     context_length: 131072
-    default_model: qwen4-35b-a3b-ud-iq3_xxs
+    default_model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
     discover_models: false
     key_env: STRATA_API_KEY
     models:
@@ -642,7 +371,7 @@ providers:
     api_mode: chat_completions
     base_url: http://localhost:8080/v1
     context_length: 262144
-    default_model: qwen4-35b-a3b-ud-iq3_xxs
+    default_model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
     discover_models: false
     key_env: STRATA_API_KEY
     models:

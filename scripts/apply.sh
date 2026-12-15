@@ -6,8 +6,8 @@
 #                                         strata-serve into ~/bin and the download scripts
 #                                         + DOWNLOAD-COMMANDS.md into ~/models
 #   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
-#                                         the same model ids strata serve reports) and the model aliases
-#                                         into the Hermes homes listed below
+#                                         the same model ids strata serve reports) and the two route
+#                                         aliases (strata, strata-256k) into the Hermes homes listed below
 #
 # Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
 set -eu
@@ -34,6 +34,7 @@ TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.js
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
 DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh"
+DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 copy() {   # copy <source> <target-dir>
   src=$1; dir=$2
@@ -150,21 +151,95 @@ for d in $DOWNLOADS; do
   copy "$ROOT/models/$d" "$MODELS_DIR"
 done
 
-# one alias per preset: its name, the model id and the context that preset starts the server with
-add_alias() {   # add_alias <profile flag or ""> <alias> <model> <context>
-  flag=$1; alias=$2; model=$3; ctx=$4
-  K=model.aliases.$alias
+# The alias layer is deliberately TWO entries -- `strata` (131072) and `strata-256k`
+# (262144) -- and both name the model the server is actually serving. The model menu is the
+# providers block below (23 ids at each context, one picker row per context); a per-model
+# alias per context repeated that menu a third time (48 aliases, 9 KB per home, and `strata`
+# was byte-identical to `strata-ud-iq3_xxs`, as was its -256k twin) and implied a choice the
+# server never has at one moment: it serves ONE model and answers 404 "not loaded; currently
+# serving <id>" for every other id. Aliases are also not needed for routing -- a
+# `custom:<name>` provider resolves from the `providers:` entry, not from an alias.
+served_model() {   # served_model -> "<id>|<context>" from /v1/models, empty when unreachable
+  curl -fsS -m 5 http://127.0.0.1:8080/v1/models 2>/dev/null | python3 -c '
+import json, sys
+try:
+    rows = json.load(sys.stdin).get("data") or []
+except Exception:
+    sys.exit(0)
+for m in rows:
+    mid = str(m.get("id") or "").strip()
+    if mid:
+        ctx = m.get("context_length") or m.get("max_model_len") or 131072
+        print("%s|%d" % (mid, int(ctx)))
+        break
+' 2>/dev/null || true
+}
+
+set_aliases() {   # set_aliases <profile flag or ""> [<model id>]
+  aflag=$1; amodel=$2
+  if [ -z "$amodel" ]; then
+    # offline: the aliases name whatever this home already defaults to, never a guess
+    amodel=$(hermes $aflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
+    if [ -z "$amodel" ]; then echo "hermes ${aflag:-default}: no model.default, aliases skipped" >&2; return 0; fi
+  fi
   if [ "$DRY" = 1 ]; then
-    echo "hermes $flag config set $K.* ($model, provider, base_url, key_env, context_window $ctx)"
+    echo "hermes $aflag config set model.aliases {strata, strata-256k} -> $amodel at 131072 / 262144"
+    return
+  fi
+  ablock=$(python3 - "$amodel" <<'PY'
+import json, sys
+m = sys.argv[1]
+def entry(ctx):
+    return {"model": m, "provider": "custom", "base_url": "http://127.0.0.1:8080/v1",
+            "key_env": "STRATA_API_KEY", "context_window": ctx}
+print(json.dumps({"strata": entry(131072), "strata-256k": entry(262144)}, sort_keys=True))
+PY
+)
+  # writing the map WHOLESALE also purges any per-model alias an older apply left behind
+  # shellcheck disable=SC2086
+  hermes $aflag config set model.aliases "$ablock" --force >/dev/null
+  echo "hermes ${aflag:-default}: model.aliases -> strata / strata-256k on $amodel"
+}
+
+# the top-level default has to name a SERVED model: any other id answers
+# 404 "not loaded; currently serving <id>" on the first turn, and its context_window must
+# agree with the context the server reports.
+align_default() {   # align_default <profile flag or ""> <model id> <context>
+  dflag=$1; dmodel=$2; dctx=$3
+  if [ "$dctx" -ge 262144 ]; then dprov=custom:strata-256k; else dprov=custom:strata; fi
+  if [ "$DRY" = 1 ]; then
+    echo "hermes $dflag config set model.default $dmodel, model.provider $dprov, model.context_window $dctx"
     return
   fi
   # shellcheck disable=SC2086
-  hermes $flag config set "$K.model"          "$model"                      --force >/dev/null
-  hermes $flag config set "$K.provider"       custom                        --force >/dev/null
-  hermes $flag config set "$K.base_url"       http://127.0.0.1:8080/v1      --force >/dev/null
-  hermes $flag config set "$K.key_env"        STRATA_API_KEY                --force >/dev/null
-  hermes $flag config set "$K.context_window" "$ctx"                        --force >/dev/null
-  echo "hermes ${flag:-default}: $K -> $ctx"
+  hermes $dflag config set model.default "$dmodel" --force >/dev/null
+  # shellcheck disable=SC2086
+  hermes $dflag config set model.provider "$dprov" --force >/dev/null
+  # shellcheck disable=SC2086
+  hermes $dflag config set model.context_window "$dctx" --force >/dev/null
+  echo "hermes ${dflag:-default}: model.default -> $dmodel via $dprov ($dctx)"
+}
+
+# a default that the server does not serve is the failure this repository exists to prevent,
+# so the last thing --hermes does is re-read /v1/models and compare it with every home.
+verify_defaults() {   # verify_defaults -> 0 when every home defaults to the served id
+  if [ "$DRY" = 1 ]; then echo "would verify: every home's model.default against /v1/models"; return 0; fi
+  vserved=$(served_model)
+  if [ -z "$vserved" ]; then
+    echo "verify: /v1/models unreachable - the defaults were not checked" >&2
+    return 0
+  fi
+  vid=${vserved%%|*}; vbad=0
+  for vflag in "" $(for p in $PROFILES; do printf -- '-p %s ' "$p"; done); do
+    # shellcheck disable=SC2086
+    vgot=$(hermes $vflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
+    if [ "$vgot" != "$vid" ]; then
+      echo "MISMATCH ${vflag:-default}: model.default=$vgot but the server serves $vid" >&2
+      vbad=1
+    fi
+  done
+  if [ "$vbad" = 0 ]; then echo "verify: all 19 homes default to the served model $vid"; fi
+  return $vbad
 }
 
 # two providers, one per context. The model ids are exactly the names `strata serve`
@@ -181,6 +256,11 @@ add_alias() {   # add_alias <profile flag or ""> <alias> <model> <context>
 # (its ::1 attempt is refused and falls back to 127.0.0.1 -- measured 200 from 127.0.0.1).
 set_provider() {   # set_provider <profile flag or ""> <provider name> <context> <base_url>
   pflag=$1; pname=$2; pctx=$3; purl=$4
+  pmodel=${MODEL:-}
+  if [ -z "$pmodel" ]; then
+    pmodel=$(hermes $pflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
+    [ -n "$pmodel" ] || pmodel=$DEFAULT_MODEL
+  fi
   ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
         done | grep -v q2_k_xl | sort -u)
@@ -191,14 +271,14 @@ set_provider() {   # set_provider <profile flag or ""> <provider name> <context>
   fi
   block=$(printf '%s\n' "$ids" | python3 -c '
 import json, sys
-name, ctx, url = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+name, ctx, url, model = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 models = {l.strip(): {"context_length": ctx} for l in sys.stdin if l.strip()}
 print(json.dumps({
     "name": name, "base_url": url,
-    "default_model": "qwen4-35b-a3b-ud-iq3_xxs", "key_env": "STRATA_API_KEY",
+    "default_model": model, "key_env": "STRATA_API_KEY",
     "api_mode": "chat_completions", "context_length": ctx,
     "discover_models": False, "models": models,
-}, sort_keys=True))' "$pname" "$pctx" "$purl")
+}, sort_keys=True))' "$pname" "$pctx" "$purl" "$pmodel")
   # shellcheck disable=SC2086
   hermes $pflag config set "providers.$pname" "$block" --force >/dev/null
   echo "hermes ${pflag:-default}: providers.$pname -> $pctx at $purl, $n model ids"
@@ -209,39 +289,29 @@ if [ "$HERMES" = 1 ]; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
+  # the model the server is serving right now: the aliases, the providers' default_model and
+  # the top-level model.default all name it, so a home can never default to an id the server
+  # answers 404 for. Offline, the repo default is used and the top-level default is untouched.
+  SERVED=$(served_model)
+  MODEL=${SERVED%%|*}; SERVED_CTX=${SERVED##*|}
+  if [ -n "$MODEL" ]; then
+    echo "served: $MODEL at $SERVED_CTX (from /v1/models)"
+  else
+    MODEL=; SERVED_CTX=
+    echo "/v1/models unreachable: each home's aliases name its own model.default, model.default is left as it is" >&2
+  fi
   set_provider "" strata 131072 http://127.0.0.1:8080/v1
   set_provider "" strata-256k 262144 http://localhost:8080/v1
   for p in $PROFILES; do
     set_provider "-p $p" strata 131072 http://127.0.0.1:8080/v1
     set_provider "-p $p" strata-256k 262144 http://localhost:8080/v1
   done
-  # one alias per model and context: the <x> alias is the 128K launch, the <x>-256k
-  # alias is the same model id with a 262144 context_window. Named the way the model
-  # id reads: qwen4-35b-a3b-<x> -> strata-<x>, inkling-2-mini-<x> -> strata-inkling-<x>.
-  add_alias "" strata qwen4-35b-a3b-ud-iq3_xxs 131072
-  add_alias "" strata-256k qwen4-35b-a3b-ud-iq3_xxs 262144
-  while IFS='|' read -r mid ctx; do
-    [ -n "$mid" ] || continue
-    # the two Q2_K_XL builds are listed in strata-serve but the engine refuses
-    # them on this GPU (sm_89) and no run config is written for them: no aliases
-    case $mid in *q2_k_xl*) continue ;; esac
-    case $mid in
-      qwen4-35b-a3b-*)   a=strata-${mid#qwen4-35b-a3b-} ;;
-      inkling-2-mini-*)  a=strata-inkling-${mid#inkling-2-mini-} ;;
-      *)                 a=strata-$mid ;;
-    esac
-    add_alias "" "$a" "$mid" "$ctx"
-    add_alias "" "${a}-256k" "$mid" 262144
-    for p in $PROFILES; do
-      add_alias "-p $p" "$a" "$mid" "$ctx"
-      add_alias "-p $p" "${a}-256k" "$mid" 262144
-    done
-  done <<EOF
-$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
-    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); f=d["family"]; print(f+"-"+d["model"].lower()+"|"+str(d.get("context") or 131072))' "$f"
-  done)
-EOF
-
+  set_aliases "" "$MODEL"
+  if [ -n "$SERVED_CTX" ]; then align_default "" "$MODEL" "$SERVED_CTX"; fi
+  for p in $PROFILES; do
+    set_aliases "-p $p" "$MODEL"
+    if [ -n "$SERVED_CTX" ]; then align_default "-p $p" "$MODEL" "$SERVED_CTX"; fi
+  done
   # compaction must follow the model/provider the user picked, not a pinned default:
   #  - model_overrides is keyed by PROVIDER name (explicit, wins before the URL-scoped
   #    custom_providers lookup, which is first-entry-wins and cannot tell two providers on
@@ -268,31 +338,58 @@ print(json.dumps({
     "strata": sec(131072), "custom:strata": sec(131072),
     "strata-256k": sec(262144), "custom:strata-256k": sec(262144),
 }, sort_keys=True))')
+    TASKS="vision compression skills_hub approval review mcp title_generation memory_query_rewrite \
+tts_audio_tags triage_specifier kanban_decomposer profile_describer goal_judge curator \
+monitor background_review"
     if [ "$DRY" = 1 ]; then
       echo "hermes $fflag config set model_overrides (per provider, 131072 / 262144)"
       echo "hermes $fflag config unset compression.threshold_tokens; auxiliary.*.provider=auto, .model unset; delegation route unset"
       return
     fi
-    # shellcheck disable=SC2086
-    hermes $fflag config set model_overrides "$ovr" --force >/dev/null
-    # shellcheck disable=SC2086
-    hermes $fflag config unset compression.threshold_tokens >/dev/null 2>&1
-    for t in vision compression skills_hub approval review mcp title_generation memory_query_rewrite \
-             tts_audio_tags triage_specifier kanban_decomposer profile_describer goal_judge curator \
-             monitor background_review; do
+    # the section, the aux tasks and the delegation route are already converged on every
+    # home after the first apply, and each `hermes config` call costs ~3.5 s: read first,
+    # write only what differs.
+    cur_ovr=$(hermes $fflag config get model_overrides --json 2>/dev/null || true)
+    cur_ovr=$(printf '%s' "$cur_ovr" | python3 -c 'import json,sys
+try: print(json.dumps(json.load(sys.stdin), sort_keys=True))
+except Exception: print("")' 2>/dev/null || true)
+    if [ "$cur_ovr" = "$ovr" ]; then
+      echo "hermes ${fflag:-default}: model_overrides already current"
+    else
       # shellcheck disable=SC2086
-      hermes $fflag config set "auxiliary.$t.provider" auto --force >/dev/null
-      # shellcheck disable=SC2086
-      hermes $fflag config unset "auxiliary.$t.model" >/dev/null 2>&1
-    done
+      hermes $fflag config set model_overrides "$ovr" --force >/dev/null
+      echo "hermes ${fflag:-default}: model_overrides written (4 provider spellings, 131072 / 262144)"
+    fi
     # shellcheck disable=SC2086
-    hermes $fflag config unset delegation.model >/dev/null 2>&1
+    hermes $fflag config unset compression.threshold_tokens >/dev/null 2>&1 || true
+    cur_aux=$(hermes $fflag config get auxiliary --json 2>/dev/null || true)
+    aux_ok=$(printf '%s' "$cur_aux" | python3 -c 'import json,sys
+try: a = json.load(sys.stdin)
+except Exception: print("no"); raise SystemExit
+tasks = sys.argv[1].split()
+print("yes" if all((a.get(t) or {}).get("provider") == "auto" and not (a.get(t) or {}).get("model")
+                   for t in tasks) else "no")' "$TASKS" 2>/dev/null || echo no)
+    if [ "$aux_ok" = yes ]; then
+      echo "hermes ${fflag:-default}: auxiliary tasks already provider auto with no model"
+    else
+      for t in $TASKS; do
+        # shellcheck disable=SC2086
+        hermes $fflag config set "auxiliary.$t.provider" auto --force >/dev/null
+        # shellcheck disable=SC2086
+        hermes $fflag config unset "auxiliary.$t.model" >/dev/null 2>&1 || true
+      done
+      echo "hermes ${fflag:-default}: auxiliary tasks -> provider auto, model unset"
+    fi
     # shellcheck disable=SC2086
-    hermes $fflag config unset delegation.provider >/dev/null 2>&1
+    hermes $fflag config unset delegation.model >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    hermes $fflag config unset delegation.provider >/dev/null 2>&1 || true
     echo "hermes ${fflag:-default}: compaction follows the selected model (0.75 x window, aux + delegation inherit)"
   }
   set_follow_compaction ""
   for p in $PROFILES; do set_follow_compaction "-p $p"; done
+  # last: prove no home defaults to an id the server answers 404 for
+  verify_defaults
 fi
 
 cat <<'NEXT'

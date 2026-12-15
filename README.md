@@ -16,8 +16,10 @@ The first row is the tuned IQ3_S install. The second is the IQ2_S install at 128
 
 Both served models are listed at **two contexts**: 128K (131072) and 256K (262144). The wrapper's model list carries
 each of the 25 builds twice (rows 01-25 are 128K, rows 26-50 the same models at 256K), `strata/launch-presets/` ships
-a preset for each build at each context (50 files), and every Hermes home gets a 128K alias (`strata-<name>`,
-`context_window: 131072`) and a 256K alias (`strata-<name>-256k`, `context_window: 262144`).
+a preset for each build at each context (50 files), and every Hermes home gets that menu as **two provider rows**
+plus **two route aliases** — `strata` (131072) and `strata-256k` (262144), both naming the model the server is
+actually serving. The alias layer is a shortcut, not a second copy of the menu: per-model aliases were tried (48 of
+them, one per build per context) and said 46 things twice while implying a choice the server never has at one moment.
 
 Each home also carries **two custom providers**, `strata` (131072) and `strata-256k` (262144), and both list the
 **same model ids** — exactly the names `strata serve` reports on `/v1/models` (`qwen4-35b-a3b-ud-q6_k_xl`, …). No
@@ -57,15 +59,17 @@ strata/
                                                          apply.sh installs it into ~/.config/strata/presets/<id>.json
                                                          so `strata presets list` / `show` see it on the host
 hermes/
-  model-presets/strata-aliases.yaml                       every alias the host carries (endpoint only, no sampling)
+  model-presets/strata-aliases.yaml                       the two route aliases (strata 131072, strata-256k 262144;
+                                                          endpoint only, no sampling)
   model-presets/strata-providers.yaml                     the two custom providers (strata 131072, strata-256k
                                                           262144), each listing the model ids strata serve reports
   profile-default.yaml                                    sanitized default-profile inference config (model, providers,
                                                           auxiliary, delegation, compression, context; no keys/paths)
 scripts/
   apply.sh                                                installs the presets, the run configs, the wrapper and
-                                                         the download scripts, then writes both providers and a
-                                                         128K and a -256k Hermes alias per model into every home;
+                                                         the download scripts, then writes both providers, the two
+                                                         route aliases and the served default into every home, and
+                                                         verifies each home's model.default against /v1/models;
                                                          prunes its own backups
   strata-serve                                            lists the builds in ~/models at both contexts (128K and
                                                          256K), writes the picked model's run config for the
@@ -371,18 +375,11 @@ Qwen4.
 Issue `#9302`'s leading hypothesis for agent loops is the **client** window, not the engine: a client whose model
 entry claims less context than the server holds trims or summarizes old tool results first, the model no longer sees
 what it read, and it reads the same file again in the same 200-line page. Hermes had exactly that drift on this host:
-`strata-qwen4-iq2-s` still claimed `context_window: 131072` in 13 of the 19 home profiles while the server was serving
-262144. All 19 now claim 262144, with `compression.threshold_tokens: 180000` below it:
-
-```sh
-for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
-         llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
-         llgenie-engine-improver llgenie-issse-implementer llgenie-planner llgenie-pr-merge-conflict \
-         llgenie-pr-reviever llgenie-product-manager llgenie-security llgenie-status-keeper \
-         probe-lane-2836 singularity; do
-  hermes ${p:+-p "$p"} config set model.aliases.strata-qwen4-iq2-s.context_window 262144 --force
-done
-```
+the profile's default model entry still claimed `context_window: 131072` in 13 of the 19 home profiles while the
+server was serving 262144. The per-build alias that carried the stale window is gone; the window now comes from
+`model.default` + the provider row (and `model_overrides`), and `./scripts/apply.sh --hermes` re-derives all three
+from `/v1/models`. The fix it left behind is the compaction shape documented under "Compaction follows the model you
+pick".
 
 ## Applying
 
@@ -484,57 +481,43 @@ providers:
       qwen4-35b-a3b-gsq-rco-iq3_s: {context_length: 262144}
 
 model:
-  aliases:
-    strata-gsq-rco-iq3_s:
-      model: qwen4-35b-a3b-gsq-rco-iq3_s
+  aliases:                       # two route aliases, not a per-build copy of the menu above
+    strata:
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s   # whatever the server serves
       provider: custom
       base_url: http://127.0.0.1:8080/v1
       key_env: STRATA_API_KEY
-      context_window: 131072      # the 128K preset
+      context_window: 131072    # the 128K preset
 
-    strata-gsq-rco-iq3_s-256k:
-      model: qwen4-35b-a3b-gsq-rco-iq3_s
+    strata-256k:
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s   # same id: no model id carries -256k
       provider: custom
       base_url: http://127.0.0.1:8080/v1
       key_env: STRATA_API_KEY
-      context_window: 262144      # the 256K preset
-
-    strata-gsq-rco-iq2_s:         # the IQ2_S + MTP setup at the 128K preset
-      model: qwen4-35b-a3b-gsq-rco-iq2_s
-      provider: custom
-      base_url: http://127.0.0.1:8080/v1
-      key_env: STRATA_API_KEY
-      context_window: 131072      # the 128K preset's --max-context
-
-    strata-gsq-rco-iq2_s-256k:    # the same setup at the 256K preset
-      model: qwen4-35b-a3b-gsq-rco-iq2_s
-      provider: custom
-      base_url: http://127.0.0.1:8080/v1
-      key_env: STRATA_API_KEY
-      context_window: 262144      # the 256K preset's --max-context
+      context_window: 262144    # the 256K preset
 ```
 
-The `strata-gsq-rco-iq2_s` alias the profiles default to tracks the preset serving now: it was corrected to
-`context_window: 131072` on 2026-12-11 morning (the 128K preset was running, it had claimed 262144), and corrected
-again to 262144 the same evening once the 256K preset was the one serving. On another machine, or after restoring
-an old config, make it match `/v1/models` → `max_model_len`:
-
-```sh
-for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm; do
-  hermes ${p:+-p $p} config set model.aliases.strata-gsq-rco-iq2_s.context_window 262144 --force
-done
-```
+The model menu is the two provider rows (23 ids each), and a pick there needs no alias at all: `model.provider:
+custom:strata-256k` resolves from the `providers:` entry. The aliases are the two names worth typing —
+`hermes -m strata` / `hermes -m strata-256k` — and both name the build the server is serving when `apply.sh` runs
+(or the home's own `model.default` when `/v1/models` is unreachable), so an alias never points at an id that answers
+404. Per-model aliases (`strata-ud-q6_k_xl`, `strata-<name>-256k`, …) are gone: 48 of them restated the provider
+menu a third time, two were byte-identical duplicates of the pair left here, and the offer of 23 builds implied a
+choice the server never has at one moment — it serves one model and answers
+`404: … not loaded; currently serving 'qwen4-35b-a3b-ukisai-gsq-rco-iq3_s'` for every other id.
 
 `context_window` must match the preset the server was started with (`/v1/models` → `max_model_len`): 131072 for
 the 128K preset, 262144 for the 256K one. An alias claiming more than the running engine holds lets a conversation
 run past the window, the oldest turns are dropped, and the model starts looping — one of the documented causes.
+`./scripts/apply.sh --hermes` re-derives both from `/v1/models`, writes them into all 19 homes and then verifies that
+every home's `model.default` is the id the server is serving.
 
 Add it to a profile with:
 
 ```sh
-hermes -p <profile> config set model.aliases.strata-gsq-rco-iq3_s.model qwen4-35b-a3b-gsq-rco-iq3_s --force
+hermes -p <profile> config set model.aliases.strata.model qwen4-35b-a3b-ukisai-gsq-rco-iq3_s --force
 # ... provider, base_url, key_env, context_window
-hermes -p <profile> -m strata-gsq-rco-iq3_s
+hermes -p <profile> -m strata
 ```
 
 A model id must exist in the provider the alias points at: `providers.strata` / `providers.strata-256k` list exactly
