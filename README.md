@@ -4,22 +4,32 @@ Presets, run configs and a service wrapper for running large local models with t
 matching model presets that make them selectable from **Hermes**. The repo is the artifact layer: nothing here
 builds an engine or downloads a model by itself.
 
-What it gives you:
+It runs models that normally need a server on one 16 GiB laptop card: a 125B-parameter MoE at 262,144 tokens of
+context, served on `127.0.0.1:8080` with an OpenAI-compatible API, and selectable from Hermes by model id.
 
-- **A menu of ready builds** from `~/models`, at 128K and 256K context — Qwen4-35B-A3B (GGUF quants and the
-  `.strata` tiers), Inkling-2-Mini (SQ and GGUF), Qwen3.8-Flash-Next (Unsloth UD builds). 27 builds × 2 contexts.
-- **`strata-serve`** — the picker/service wrapper: lists what is on disk, writes a model's run config, serves it on
-  `:8080`, verifies it, tunes it.
-- **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling
-  block and loop guards that keep long agentic replies from degenerating.
-- **Hermes wiring** — two custom providers (`strata` 128K, `strata-256k` 256K) and two route aliases, installed
-  into every home, with compaction that follows the model you pick.
-- **The downloaders and their documentation** — `models/fetch-*.sh`, `models/DOWNLOAD-COMMANDS.md`,
-  `docs/getting-models.md`.
+## What it runs
 
-Why the engine makes that possible (VRAM as an expert cache, RAM holding all experts, SSD holding the n-gram
-table, the model's own speculation head) and why these setups are documented rather than remembered:
-[docs/why.md](docs/why.md).
+| Model | Size | Good for |
+|---|---|---|
+| **Qwen3.8-Flash-Next** | 125B total / 6B active per token, 48 layers × 512 experts + a 51B n-gram table | long agentic sessions at 128K–256K, code and analysis — quality first, ~68 tok/s decode here |
+| **Qwen4-35B-A3B** | 35B total / ~3B active | everyday work and tool loops — the fastest build here, 295.6 tok/s with its MTP drafter |
+| **Inkling-2-Mini** | small MoE, 10–20 GB per build | quick checks and small budgets; the 10.5 GB build fits where nothing else does |
+
+All three are MoE models, all are wired at 128K and 256K, and all three run because Strata treats the machine as a
+memory hierarchy: VRAM caches the most-used experts, RAM holds all of them with the CPU computing the missing ones in
+parallel, and the SSD holds the n-gram table the model reads a few rows of per token. What that buys, what it costs,
+and what each quant/tier name means: [docs/why.md](docs/why.md) and [docs/setups.md](docs/setups.md).
+
+## What it gives you
+
+- **A menu of ready builds** from `~/models` at 128K and 256K — 27 builds × 2 contexts, one picker row each.
+- **`strata-serve`** — lists what is on disk, writes a model's run config, serves it on `:8080`, verifies it, tunes it.
+- **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling block
+  and loop guards that keep long agentic replies from degenerating.
+- **Hermes wiring** — two providers (`strata` 128K, `strata-256k` 256K) and two route aliases in every home, with
+  compaction that follows the model you pick.
+- **Downloaders that pin and verify** — `models/fetch-*.sh`, `models/DOWNLOAD-COMMANDS.md`, `docs/getting-models.md`.
+- **Measured records** — [docs/benchmarks.md](docs/benchmarks.md) and `scripts/bench.sh` for your own build.
 
 Recorded on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
