@@ -258,3 +258,8 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |
 | `scripts/strata-serve` header | every flag and env knob of the picker/service wrapper |
 | `scripts/apply.sh` header | what each mode installs, and which homes `--hermes` writes |
+
+## License
+
+MIT — see [LICENSE](LICENSE). The models, quants and engine images downloaded by these scripts carry their own
+licenses (Qwen Community License 1.0 for the Qwen builds; check each repository before redistributing).
