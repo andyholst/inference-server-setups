@@ -5,7 +5,9 @@
 #   ./scripts/apply.sh                    copy the launch presets, the model run configs,
 #                                         strata-serve into ~/bin and the download scripts
 #                                         + DOWNLOAD-COMMANDS.md into ~/models
-#   ./scripts/apply.sh --hermes           also add the model aliases to the Hermes profiles below
+#   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
+#                                         the same model ids strata serve reports) and the model aliases
+#                                         into the Hermes homes listed below
 #
 # Nothing is deleted; every target that is replaced keeps a .bak-<timestamp> copy beside it.
 set -eu
@@ -165,11 +167,48 @@ add_alias() {   # add_alias <profile flag or ""> <alias> <model> <context>
   echo "hermes ${flag:-default}: $K -> $ctx"
 }
 
+# two providers, one per context. The model ids are exactly the names `strata serve`
+# reports on /v1/models (family-model, e.g. qwen4-35b-a3b-ud-q6_k_xl): a picker entry
+# therefore always exists on the server. The 256K provider carries the SAME ids at a
+# 262144 context_length -- it never invents a `<id>-256k` model id, which the server
+# does not serve and which Hermes answered with a 404. A 256K run is selected by the
+# `-256k` alias (same model id, context_window 262144) or by this second provider.
+set_provider() {   # set_provider <profile flag or ""> <provider name> <context>
+  pflag=$1; pname=$2; pctx=$3
+  ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
+        done | grep -v q2_k_xl | sort -u)
+  n=$(printf '%s\n' "$ids" | grep -c .)
+  if [ "$DRY" = 1 ]; then
+    echo "hermes $pflag config set providers.$pname (name, base_url, key_env, api_mode, context_length $pctx, $n model ids as strata serve spells them)"
+    return
+  fi
+  block=$(printf '%s\n' "$ids" | python3 -c '
+import json, sys
+name, ctx = sys.argv[1], int(sys.argv[2])
+models = {l.strip(): {"context_length": ctx} for l in sys.stdin if l.strip()}
+print(json.dumps({
+    "name": name, "base_url": "http://127.0.0.1:8080/v1",
+    "default_model": "qwen4-35b-a3b-ud-iq3_xxs", "key_env": "STRATA_API_KEY",
+    "api_mode": "chat_completions", "context_length": ctx,
+    "discover_models": False, "models": models,
+}, sort_keys=True))' "$pname" "$pctx")
+  # shellcheck disable=SC2086
+  hermes $pflag config set "providers.$pname" "$block" --force >/dev/null
+  echo "hermes ${pflag:-default}: providers.$pname -> $pctx, $n model ids"
+}
+
 if [ "$HERMES" = 1 ]; then
   if ! command -v hermes >/dev/null 2>&1; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
+  set_provider "" strata 131072
+  set_provider "" strata-256k 262144
+  for p in $PROFILES; do
+    set_provider "-p $p" strata 131072
+    set_provider "-p $p" strata-256k 262144
+  done
   # one alias per model and context: the <x> alias is the 128K launch, the <x>-256k
   # alias is the same model id with a 262144 context_window. Named the way the model
   # id reads: qwen4-35b-a3b-<x> -> strata-<x>, inkling-2-mini-<x> -> strata-inkling-<x>.

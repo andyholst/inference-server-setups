@@ -1,0 +1,121 @@
+# Hermes custom providers for the strata server - one per context, same model ids in both.
+#
+# `strata` (131072) and `strata-256k` (262144) carry the IDENTICAL model list: the names
+# `strata serve` reports on /v1/models (family-model, e.g. qwen4-35b-a3b-ud-q6_k_xl). No model
+# id ever carries a -256k suffix - the server does not serve one, so selecting it in the model
+# picker answered 404 ("currently serving 'qwen4-35b-a3b-ud-q6_k_xl'"). The 256K context is a
+# property of the provider (and of the -256k alias's context_window), never of the model id.
+#
+# scripts/apply.sh --hermes writes both blocks into every home on this host.
+
+providers:
+  strata:
+    api_mode: chat_completions
+    base_url: http://127.0.0.1:8080/v1
+    context_length: 131072
+    default_model: qwen4-35b-a3b-ud-iq3_xxs
+    discover_models: false
+    key_env: STRATA_API_KEY
+    models:
+      inkling-2-mini-gsq-rco-iq3_s:
+        context_length: 131072
+      inkling-2-mini-sq-10:
+        context_length: 131072
+      inkling-2-mini-sq-15:
+        context_length: 131072
+      inkling-2-mini-sq-20:
+        context_length: 131072
+      inkling-2-mini-ud-q4_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-balanced:
+        context_length: 131072
+      qwen4-35b-a3b-compact:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq2_s:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_s:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
+        context_length: 131072
+      qwen4-35b-a3b-ud-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-ud-iq4_xs:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q4_k_m:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q4_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q5_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q6_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q8_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-ultra:
+        context_length: 131072
+    name: strata
+  strata-256k:
+    api_mode: chat_completions
+    base_url: http://127.0.0.1:8080/v1
+    context_length: 262144
+    default_model: qwen4-35b-a3b-ud-iq3_xxs
+    discover_models: false
+    key_env: STRATA_API_KEY
+    models:
+      inkling-2-mini-gsq-rco-iq3_s:
+        context_length: 262144
+      inkling-2-mini-sq-10:
+        context_length: 262144
+      inkling-2-mini-sq-15:
+        context_length: 262144
+      inkling-2-mini-sq-20:
+        context_length: 262144
+      inkling-2-mini-ud-q4_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-balanced:
+        context_length: 262144
+      qwen4-35b-a3b-compact:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-iq2_s:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-iq3_s:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-iq3_xxs:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
+        context_length: 262144
+      qwen4-35b-a3b-ud-iq3_xxs:
+        context_length: 262144
+      qwen4-35b-a3b-ud-iq4_xs:
+        context_length: 262144
+      qwen4-35b-a3b-ud-q4_k_m:
+        context_length: 262144
+      qwen4-35b-a3b-ud-q4_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-ud-q5_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-ud-q6_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-ud-q8_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
+        context_length: 262144
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
+        context_length: 262144
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
+        context_length: 262144
+      qwen4-35b-a3b-ultra:
+        context_length: 262144
+    name: strata-256k

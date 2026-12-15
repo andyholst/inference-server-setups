@@ -19,6 +19,12 @@ each of the 25 builds twice (rows 01-25 are 128K, rows 26-50 the same models at 
 a preset for each build at each context (50 files), and every Hermes home gets a 128K alias (`strata-<name>`,
 `context_window: 131072`) and a 256K alias (`strata-<name>-256k`, `context_window: 262144`).
 
+Each home also carries **two custom providers**, `strata` (131072) and `strata-256k` (262144), and both list the
+**same model ids** — exactly the names `strata serve` reports on `/v1/models` (`qwen4-35b-a3b-ud-q6_k_xl`, …). No
+model id ever carries a `-256k` suffix: the server does not serve one, and a picker entry for it answered
+`HTTP 404: … currently serving 'qwen4-35b-a3b-ud-q6_k_xl'`. The `-256k` marker lives on the alias NAME and in the
+provider's `context_length`, never in a model id.
+
 A 256K row is the 128K row with the context changed: `strata-serve <name>-256k`, `strata-serve --context 262144
 <name>`, or a 256K row number (26-50) starts the same model with `--context 262144` and writes 262144 into the
 installed run config's `--max-context` (in `args` and `args_written`); a 128K launch writes 131072 back. The
@@ -52,13 +58,15 @@ strata/
                                                          so `strata presets list` / `show` see it on the host
 hermes/
   model-presets/strata-aliases.yaml                       every alias the host carries (endpoint only, no sampling)
+  model-presets/strata-providers.yaml                     the two custom providers (strata 131072, strata-256k
+                                                          262144), each listing the model ids strata serve reports
   profile-default.yaml                                    sanitized default-profile inference config (model, providers,
                                                           auxiliary, delegation, compression, context; no keys/paths)
 scripts/
   apply.sh                                                installs the presets, the run configs, the wrapper and
-                                                         the download scripts, then writes a 128K and a -256k
-                                                         Hermes alias per model into every home; prunes its own
-                                                         backups
+                                                         the download scripts, then writes both providers and a
+                                                         128K and a -256k Hermes alias per model into every home;
+                                                         prunes its own backups
   strata-serve                                            lists the builds in ~/models at both contexts (128K and
                                                          256K), writes the picked model's run config for the
                                                          chosen context (parameters only, no download), keeps its
@@ -452,43 +460,68 @@ sampling stays server-side: both Qwen4 run configs (IQ3_S and IQ2_S) carry the a
 only a server started from a config without one falls back to the Qwen4 card defaults.
 
 ```yaml
-strata-qwen4-iq3-s-128k:
-  model: qwen4-35b-a3b-gsq-rco-iq3_s
-  provider: custom
-  base_url: http://127.0.0.1:8080/v1
-  key_env: STRATA_API_KEY
-  context_window: 131072      # the 128K preset
+# the two providers: same model ids, one context each (scripts/apply.sh --hermes writes both)
+providers:
+  strata:                       # 128K
+    name: strata
+    base_url: http://127.0.0.1:8080/v1
+    key_env: STRATA_API_KEY
+    api_mode: chat_completions
+    context_length: 131072
+    discover_models: false
+    models:                     # exactly the ids /v1/models reports
+      qwen4-35b-a3b-gsq-rco-iq2_s: {context_length: 131072}
+      qwen4-35b-a3b-gsq-rco-iq3_s: {context_length: 131072}
+  strata-256k:                  # 256K, the SAME ids
+    name: strata-256k
+    base_url: http://127.0.0.1:8080/v1
+    key_env: STRATA_API_KEY
+    api_mode: chat_completions
+    context_length: 262144
+    discover_models: false
+    models:
+      qwen4-35b-a3b-gsq-rco-iq2_s: {context_length: 262144}
+      qwen4-35b-a3b-gsq-rco-iq3_s: {context_length: 262144}
 
-strata-qwen4-iq3-s-256k:
-  model: qwen4-35b-a3b-gsq-rco-iq3_s
-  provider: custom
-  base_url: http://127.0.0.1:8080/v1
-  key_env: STRATA_API_KEY
-  context_window: 262144      # the 256K preset
+model:
+  aliases:
+    strata-gsq-rco-iq3_s:
+      model: qwen4-35b-a3b-gsq-rco-iq3_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072      # the 128K preset
 
-strata-qwen4-iq2-s-128k:      # the IQ2_S + MTP setup at the 128K preset
-  model: qwen4-35b-a3b-gsq-rco-iq2_s
-  provider: custom
-  base_url: http://127.0.0.1:8080/v1
-  key_env: STRATA_API_KEY
-  context_window: 131072      # the 128K preset's --max-context
+    strata-gsq-rco-iq3_s-256k:
+      model: qwen4-35b-a3b-gsq-rco-iq3_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 262144      # the 256K preset
 
-strata-qwen4-iq2-s-256k:      # the IQ2_S + MTP setup serving today
-  model: qwen4-35b-a3b-gsq-rco-iq2_s
-  provider: custom
-  base_url: http://127.0.0.1:8080/v1
-  key_env: STRATA_API_KEY
-  context_window: 262144      # the 256K preset's --max-context
+    strata-gsq-rco-iq2_s:         # the IQ2_S + MTP setup at the 128K preset
+      model: qwen4-35b-a3b-gsq-rco-iq2_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072      # the 128K preset's --max-context
+
+    strata-gsq-rco-iq2_s-256k:    # the same setup at the 256K preset
+      model: qwen4-35b-a3b-gsq-rco-iq2_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 262144      # the 256K preset's --max-context
 ```
 
-The `strata-qwen4-iq2-s` alias the profiles default to tracks the preset serving now: it was corrected to
+The `strata-gsq-rco-iq2_s` alias the profiles default to tracks the preset serving now: it was corrected to
 `context_window: 131072` on 2026-12-11 morning (the 128K preset was running, it had claimed 262144), and corrected
 again to 262144 the same evening once the 256K preset was the one serving. On another machine, or after restoring
 an old config, make it match `/v1/models` → `max_model_len`:
 
 ```sh
 for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm; do
-  hermes ${p:+-p $p} config set model.aliases.strata-qwen4-iq2-s.context_window 262144 --force
+  hermes ${p:+-p $p} config set model.aliases.strata-gsq-rco-iq2_s.context_window 262144 --force
 done
 ```
 
@@ -499,10 +532,14 @@ run past the window, the oldest turns are dropped, and the model starts looping 
 Add it to a profile with:
 
 ```sh
-hermes -p <profile> config set model.aliases.strata-qwen4-iq3-s-128k.model qwen4-35b-a3b-gsq-rco-iq3_s --force
+hermes -p <profile> config set model.aliases.strata-gsq-rco-iq3_s.model qwen4-35b-a3b-gsq-rco-iq3_s --force
 # ... provider, base_url, key_env, context_window
-hermes -p <profile> -m strata-qwen4-iq3-s-128k
+hermes -p <profile> -m strata-gsq-rco-iq3_s
 ```
+
+A model id must exist in the provider the alias points at: `providers.strata` / `providers.strata-256k` list exactly
+the ids `/v1/models` reports. If a picker entry 404s with "currently serving '<id>'", the config carries an invented
+id (the old `<id>-256k` shape) — `./scripts/apply.sh --hermes` rewrites both providers from the launch presets.
 
 ## Notes
 

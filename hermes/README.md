@@ -19,9 +19,15 @@ context window (128K), and the `<name>-256k` alias the same model id with 262144
 only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API keys, paths or
 profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes on the host
 (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it matches
-`model-presets/strata-aliases.yaml` alias for alias (48 aliases, 23 provider models, both contexts: 24 aliases at
-131072 and 24 at 262144). The providers list itself stays one entry per model id at 131072; the context window for
-a 256K run comes from the `-256k` alias's `context_window: 262144`.
+`model-presets/strata-aliases.yaml` alias for alias (48 aliases, both contexts: 24 aliases at 131072 and 24 at
+262144). There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
+same 23 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
+(`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
+
+No model id ever carries a `-256k` suffix. The server serves one id per build; an id like
+`qwen4-35b-a3b-ud-q6_k_xl-256k` exists nowhere on it, so picking it answered
+`HTTP 404: … currently serving 'qwen4-35b-a3b-ud-q6_k_xl'`. The 256K context is carried by the provider
+(`context_length: 262144`) and by the `-256k` alias's `context_window`, never by the model id.
 
 A 262144 run is `strata-serve <row>-256k` (or `--context 262144`), which writes `--max-context 262144` into the
 installed run config and into `args_written`; a 128K launch writes 131072 back. An alias's `context_window` must
@@ -35,7 +41,7 @@ The README's "Using it from Hermes" has the per-profile command if another machi
 `hermes config set` is the supported path (the file itself is protected from direct edits):
 
 ```sh
-K=model.aliases.strata-qwen4-iq3-s-128k
+K=model.aliases.strata-gsq-rco-iq3_s
 # every home on this host: "" is the default profile, the rest live under profiles/
 for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
          llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
@@ -51,7 +57,10 @@ for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-l
 done
 ```
 
-Then select it per run: `hermes -p <profile> -m strata-qwen4-iq3-s-128k`.
+Then select it per run: `hermes -p <profile> -m strata-gsq-rco-iq3_s`.
+
+`./scripts/apply.sh --hermes` is the whole thing in one call: it writes both providers
+(`strata` 131072, `strata-256k` 262144 — same ids, as `strata serve` spells them) and every alias into every home.
 
 The alias must not claim more context than the server reports (`/v1/models` → `max_model_len`), or a long session
 runs past what the engine holds and the oldest turns are dropped — one of the documented causes of looping.
