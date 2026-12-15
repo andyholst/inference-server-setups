@@ -24,6 +24,15 @@ at 262144). There are **two** custom providers — `strata` at 131072 and `strat
 same 23 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
 (`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
 
+**The two providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
+`(base_url, credential, api_mode, extra_headers)`, and a group keeps only its FIRST row
+(`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed a
+single `strata` row of 23 ids at 131072 and `strata-256k` was simply absent — the 262144 set was unreachable from the
+picker. So `strata` names the socket `127.0.0.1` and `strata-256k` names it `localhost`: same loopback listener
+(`localhost` resolves `::1` first, that attempt is refused, the connect falls back — measured `200` from
+`127.0.0.1`), different grouping key, two rows. `scripts/apply.sh --hermes` writes exactly that pair; setting the two
+equal silently drops the 256K row from every home.
+
 **Compaction follows the model you pick.** `compression.threshold_tokens` is unset (an absolute cap of 98304 stops a
 256K model at 37.5% of its window), so `threshold: 0.75` applies to the window the selected model resolves — 98304
 at 131072, 196608 at 262144. Every `auxiliary.*` task is `provider: auto` with no `model`, so compaction, title
@@ -31,8 +40,9 @@ generation and memory rewrite run on the model that is selected instead of 404in
 serving; `delegation` carries no route, so children inherit the parent's. The window is resolved from an alias's
 `context_window` first, then `model_overrides.<provider>.<model>.context_window`, then the provider entry's
 `models.<id>.context_length`. That second step is keyed by provider NAME and both spellings (`strata-256k`,
-`custom:strata-256k`) are written because the provider-entry lookup matches on base URL and takes the first entry
-that has a per-model context — two providers on one port are indistinguishable there (measured: 131072 for either).
+`custom:strata-256k`) are written: the provider-entry lookup matches on base URL, and since the two providers differ
+in base-url spelling it can now tell them apart, but an override that does not depend on which of the two lookups
+wins is the safer record.
 
 No model id ever carries a `-256k` suffix. The server serves one id per build; an id like
 `qwen4-35b-a3b-ud-q6_k_xl-256k` exists nowhere on it, so picking it answered

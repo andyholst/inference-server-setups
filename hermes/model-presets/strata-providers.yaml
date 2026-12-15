@@ -7,6 +7,16 @@
 # property of the provider (and of the -256k alias's context_window), never of the model id.
 #
 # scripts/apply.sh --hermes writes both blocks into every home on this host.
+#
+# The two blocks must NOT share one base_url spelling. Hermes builds the /model picker
+# from `providers:` rows GROUPED by (base_url, credential, api_mode, extra_headers)
+# (hermes_cli/model_switch_providers.py:1020): entries that agree on all four collapse
+# into the FIRST one's row, so `strata` (131072) swallowed `strata-256k` (262144) and the
+# picker offered a single 128K row with 23 ids - the 256K set was unreachable there. The
+# endpoint spelling is one of the four axes, so the 256K provider names the same socket
+# `localhost` where the 128K provider names it `127.0.0.1` (both loopback; the ::1 attempt
+# localhost resolves first is refused and falls back - measured 200 from 127.0.0.1).
+# Never set the two base_url values equal: the 256K row disappears from /model.
 
 providers:
   strata:
@@ -66,7 +76,7 @@ providers:
     name: strata
   strata-256k:
     api_mode: chat_completions
-    base_url: http://127.0.0.1:8080/v1
+    base_url: http://localhost:8080/v1
     context_length: 262144
     default_model: qwen4-35b-a3b-ud-iq3_xxs
     discover_models: false

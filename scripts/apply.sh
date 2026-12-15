@@ -173,29 +173,35 @@ add_alias() {   # add_alias <profile flag or ""> <alias> <model> <context>
 # 262144 context_length -- it never invents a `<id>-256k` model id, which the server
 # does not serve and which Hermes answered with a 404. A 256K run is selected by the
 # `-256k` alias (same model id, context_window 262144) or by this second provider.
-set_provider() {   # set_provider <profile flag or ""> <provider name> <context>
-  pflag=$1; pname=$2; pctx=$3
+#
+# The two base_url values MUST differ by spelling: Hermes groups `providers:` rows by
+# (base_url, credential, api_mode, extra_headers) and keeps only the FIRST row of a group
+# (hermes_cli/model_switch_providers.py:1020), so one shared spelling (`127.0.0.1`) made
+# `strata-256k` vanish from /model entirely. `localhost` is the same loopback socket
+# (its ::1 attempt is refused and falls back to 127.0.0.1 -- measured 200 from 127.0.0.1).
+set_provider() {   # set_provider <profile flag or ""> <provider name> <context> <base_url>
+  pflag=$1; pname=$2; pctx=$3; purl=$4
   ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
         done | grep -v q2_k_xl | sort -u)
   n=$(printf '%s\n' "$ids" | grep -c .)
   if [ "$DRY" = 1 ]; then
-    echo "hermes $pflag config set providers.$pname (name, base_url, key_env, api_mode, context_length $pctx, $n model ids as strata serve spells them)"
+    echo "hermes $pflag config set providers.$pname (name, base_url $purl, key_env, api_mode, context_length $pctx, $n model ids as strata serve spells them)"
     return
   fi
   block=$(printf '%s\n' "$ids" | python3 -c '
 import json, sys
-name, ctx = sys.argv[1], int(sys.argv[2])
+name, ctx, url = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 models = {l.strip(): {"context_length": ctx} for l in sys.stdin if l.strip()}
 print(json.dumps({
-    "name": name, "base_url": "http://127.0.0.1:8080/v1",
+    "name": name, "base_url": url,
     "default_model": "qwen4-35b-a3b-ud-iq3_xxs", "key_env": "STRATA_API_KEY",
     "api_mode": "chat_completions", "context_length": ctx,
     "discover_models": False, "models": models,
-}, sort_keys=True))' "$pname" "$pctx")
+}, sort_keys=True))' "$pname" "$pctx" "$purl")
   # shellcheck disable=SC2086
   hermes $pflag config set "providers.$pname" "$block" --force >/dev/null
-  echo "hermes ${pflag:-default}: providers.$pname -> $pctx, $n model ids"
+  echo "hermes ${pflag:-default}: providers.$pname -> $pctx at $purl, $n model ids"
 }
 
 if [ "$HERMES" = 1 ]; then
@@ -203,11 +209,11 @@ if [ "$HERMES" = 1 ]; then
     echo "hermes not on PATH: skipping the model aliases" >&2
     exit 0
   fi
-  set_provider "" strata 131072
-  set_provider "" strata-256k 262144
+  set_provider "" strata 131072 http://127.0.0.1:8080/v1
+  set_provider "" strata-256k 262144 http://localhost:8080/v1
   for p in $PROFILES; do
-    set_provider "-p $p" strata 131072
-    set_provider "-p $p" strata-256k 262144
+    set_provider "-p $p" strata 131072 http://127.0.0.1:8080/v1
+    set_provider "-p $p" strata-256k 262144 http://localhost:8080/v1
   done
   # one alias per model and context: the <x> alias is the 128K launch, the <x>-256k
   # alias is the same model id with a 262144 context_window. Named the way the model

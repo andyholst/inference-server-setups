@@ -474,7 +474,7 @@ providers:
       qwen4-35b-a3b-gsq-rco-iq3_s: {context_length: 131072}
   strata-256k:                  # 256K, the SAME ids
     name: strata-256k
-    base_url: http://127.0.0.1:8080/v1
+    base_url: http://localhost:8080/v1   # NOT 127.0.0.1 -- see below
     key_env: STRATA_API_KEY
     api_mode: chat_completions
     context_length: 262144
@@ -555,10 +555,17 @@ which is wrong on a server that serves one build at a time:
 The window itself is resolved from the model, in this order: an alias's explicit `context_window`, then
 `model_overrides.<provider>.<model>.context_window`, then the provider entry's `models.<id>.context_length`, then a
 probe. `model_overrides` is keyed by **provider name**, and that is why both spellings (`strata-256k` and
-`custom:strata-256k`) are written: the provider-entry lookup matches on **base URL** and takes the *first* entry with
-a per-model context, so two providers on one port (`strata` and `strata-256k`, same `base_url`) are indistinguishable
-there — measured: with both on `http://127.0.0.1:8080/v1`, `models.<id>.context_length` resolves 131072 for either
-provider. The name-keyed override is what makes the 256K provider actually resolve 262144.
+`custom:strata-256k`) are written: the provider-entry lookup matches on **base URL**, so it answers correctly only
+while the two providers name the endpoint differently — which is exactly why `strata-256k` carries `localhost` and
+`strata` carries `127.0.0.1` (both hit the same loopback listener; `localhost`'s `::1` attempt is refused and the
+connect falls back — measured `200` from `127.0.0.1`).
+
+That spelling split is not cosmetic: `/model` is built from `providers:` rows grouped by
+`(base_url, credential, api_mode, extra_headers)` and a group keeps only its FIRST row
+(`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed one
+`strata` row of 23 ids at 131072 and `strata-256k` was missing entirely — the 262144 set was unreachable from the
+picker, while `-m strata-256k` still worked through the alias. Setting the two `base_url` values equal brings the
+bug back; `scripts/apply.sh --hermes` writes the split pair into every home.
 
 That matters for what `/model` promises: picking `custom:strata-256k` + a model id gets 262144 only through
 `model_overrides`; picking the `-256k` alias gets it through the alias's own `context_window`. Both paths are written
