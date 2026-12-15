@@ -24,6 +24,28 @@ on the provider's `context_length`, never in a model id — the server serves on
 
 Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
+## Quick start
+
+Nothing here builds; the repo holds the presets, configs and wrapper, and `apply.sh` puts them where the engine
+and Hermes look. Prerequisite: a Strata install (its own `setup.sh`) and a writable `~/models`.
+
+```sh
+git clone https://github.com/andyholst/inference-server-setups && cd inference-server-setups
+
+./scripts/apply.sh --dry-run     # what would land where
+./scripts/apply.sh --hermes      # presets + run configs + strata-serve (~/bin) + fetch scripts (~/models)
+                                 # + both providers in every Hermes home
+
+strata-serve --list              # what is on disk: READY rows are runnable, ABSENT ones need a download
+strata-serve                     # picker: writes that build's run config and serves it on :8080
+hermes -m strata                 # use the served model from Hermes (or -m strata-256k)
+```
+
+No models yet? `models/DOWNLOAD-COMMANDS.md` has the layout and the exact `hf` commands; `./models/fetch-all.sh`
+runs them resumably (`--check` lists what is missing, `--only qwen4|strata|inkling|flashnext` narrows it). Then
+come back to `strata-serve --setup-only <model>` + `./scripts/apply.sh --hermes` — that pair is steps 2 and 5 of
+[Adding a model to the menu](#adding-a-model-to-the-menu--the-five-steps).
+
 ## Layout
 
 ```
@@ -207,9 +229,14 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 - `--spec 3` changes draft behaviour, so answers can differ slightly from `--spec 8`; that trade was accepted for
   the speed gain.
 
-## Detail
+## Documentation map
 
-- `docs/measurements.md` — the `strata tune auto` sweep, the running 256K setup, the KV-residency experiment.
-- `docs/loop-guards.md` — the anti-repetition sampling block and loop guards, with the measurements behind them.
-- `models/DOWNLOAD-COMMANDS.md` — the download plan for `~/models`.
-- `hermes/README.md` — what a Hermes model preset is, and why the two providers differ by one spelling.
+| File | What it answers |
+|---|---|
+| this README | what the repo is, the setups, layout, quick start, applying, adding a model, the menu, the Hermes side |
+| `models/DOWNLOAD-COMMANDS.md` | where every file goes in `~/models`, the pinned revisions, the exact `hf` commands |
+| `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
+| `docs/measurements.md` | the `strata tune auto` sweep, the running 256K setup, the KV-residency experiment |
+| `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |
+| `scripts/strata-serve` header | every flag and env knob of the picker/service wrapper |
+| `scripts/apply.sh` header | what each mode installs, and which homes `--hermes` writes |
