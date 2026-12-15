@@ -36,11 +36,11 @@ model:
       base_url: http://127.0.0.1:8080/v1
       context_window: 131072
       key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
+      model: qwen3.8-flash-next-unsloth-ud-iq1_m
       provider: custom
     strata-256k:
       base_url: http://127.0.0.1:8080/v1
       context_window: 262144
       key_env: STRATA_API_KEY
-      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
+      model: qwen3.8-flash-next-unsloth-ud-iq1_m
       provider: custom
