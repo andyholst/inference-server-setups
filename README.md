@@ -1,28 +1,21 @@
 # inference-server-setups
 
-Reproducible records of local inference-server setups measured on real hardware: the Strata launch preset, the
-model run config (sampling + loop guards) and the matching Hermes model preset. Every setup here is the artifact
-that was actually running, copied verbatim — not a description of it.
+Presets, run configs and a service wrapper for running large local models with the **Strata engine**, plus the
+matching model presets that make them selectable from **Hermes**. The repo is the artifact layer: nothing here
+builds an engine or downloads a model by itself.
 
-## Setups
+What it gives you:
 
-| Setup | Model | Context | Engine |
-|---|---|---|---|
-| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA |
-| `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter |
-
-Also served: Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three shards each with one
-shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`; run configs:
-`strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
-
-Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
-[docs/benchmarks.md](docs/benchmarks.md).
-
-Every build is served at **two contexts** — 128K (131072) and 256K (262144): 27 builds × 2 = 54 launch presets,
-menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that menu as two provider rows
-(`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
-on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
-`<id>-256k` answers 404.
+- **A menu of ready builds** from `~/models`, at 128K and 256K context — Qwen4-35B-A3B (GGUF quants and the
+  `.strata` tiers), Inkling-2-Mini (SQ and GGUF), Qwen3.8-Flash-Next (Unsloth UD builds). 27 builds × 2 contexts.
+- **`strata-serve`** — the picker/service wrapper: lists what is on disk, writes a model's run config, serves it on
+  `:8080`, verifies it, tunes it.
+- **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling
+  block and loop guards that keep long agentic replies from degenerating.
+- **Hermes wiring** — two custom providers (`strata` 128K, `strata-256k` 256K) and two route aliases, installed
+  into every home, with compaction that follows the model you pick.
+- **The downloaders and their documentation** — `models/fetch-*.sh`, `models/DOWNLOAD-COMMANDS.md`,
+  `docs/getting-models.md`.
 
 Recorded on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
@@ -50,6 +43,26 @@ with the pinned per-file commands in [models/DOWNLOAD-COMMANDS.md](models/DOWNLO
 `strata-serve --setup-only <model>` + `./scripts/apply.sh --hermes` — steps 2 and 5 of
 [Adding a model to the menu](#adding-a-model-to-the-menu--the-five-steps). Every script's flags, env vars and exit
 codes: [docs/scripts.md](docs/scripts.md).
+
+## Shipped setups
+
+| Setup | Model | Context | Engine |
+|---|---|---|---|
+| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA |
+| `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter |
+
+Also served: Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three shards each with one
+shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`; run configs:
+`strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
+
+Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
+[docs/benchmarks.md](docs/benchmarks.md).
+
+Every build is served at **two contexts** — 128K (131072) and 256K (262144): 27 builds × 2 = 54 launch presets,
+menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that menu as two provider rows
+(`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
+on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
+`<id>-256k` answers 404.
 
 ## Layout
 
