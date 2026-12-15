@@ -61,6 +61,7 @@ Because the artifact is the **configuration**, and the configuration is where th
 | `models/fetch-*.sh` + `DOWNLOAD-COMMANDS.md` | complete, resumable, revision-pinned downloads with the shared-table dedupe |
 | `hermes/model-presets/` + `apply.sh --hermes` | two providers, two aliases, compaction that follows the pick, installed and re-verified across 19 homes |
 | `docs/benchmarks.md` + `scripts/bench.sh` | numbers with their flags and method, and a probe you can point at your own build |
+| `docs/quants.md` | every fetched build: download size, RAM class, what the quant is, when to pick it |
 | `docs/getting-models.md`, `docs/scripts.md`, `docs/loop-guards.md`, `docs/setups.md` | the manual route, the full CLI surface, the failure modes, the inventory |
 
 Operational rules the repo encodes, learned the hard way: 128K context floor (smaller asks are refused), never serve

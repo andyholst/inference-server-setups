@@ -253,6 +253,7 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `models/DOWNLOAD-COMMANDS.md` | the pinned revision and exact `hf` command for every file in `~/models` |
 | `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
 | `docs/why.md` | what this setup does, why Strata, why the configs are worth recording, what is gained and what is not |
+| `docs/quants.md` | every build we fetch: size, what the quant is, and when to pick it (plus the non-weight files) |
 | `docs/setups.md` | the three model families: what each is for, what the quant/tier names mean, and which builds ship at which contexts |
 | `docs/benchmarks.md` | measured decode/prefill per build, the tuning levers with what each bought, and `scripts/bench.sh` |
 | `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |

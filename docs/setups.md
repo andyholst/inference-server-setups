@@ -19,6 +19,8 @@ Published comparisons (not measured here): an RTX 5090 running Qwen3.8-Flash-Nex
 independent 2026 benchmark, ~1.5 points behind the same model on a datacenter B300, at ~159 tok/s — the same shape of
 result this repo's numbers show on a smaller card (see `benchmarks.md` for ours).
 
+Per-build sizes, what each quant is and when to pick it: [quants.md](quants.md).
+
 What the variants in the menu mean:
 
 - **`UD-…` sizes** are Unsloth's dynamic quants (mixed bit-widths, K-quant experts): the widest quality-per-GB range,
