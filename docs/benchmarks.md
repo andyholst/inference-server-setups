@@ -20,6 +20,7 @@ engine 0.1.77-cuda13 (sm_89).
 
 | build | context | method | decode | prefill | taken |
 |---|---|---|---|---|---|
+| `qwen4-35b-a3b-gsq-rco-iq2_s` + MTP | 131072 | 4×256 greedy | 295.6 tok/s (median) | — | 2026-12-12 |
 | `qwen4-35b-a3b-gsq-rco-iq3_s` | 131072 | 3×256 greedy, `--spec 8` | 125.4 tok/s (104.6 / 134.6 / 137.2) | — | 2026-12-12 |
 | `qwen4-35b-a3b-gsq-rco-iq3_s` | 131072 | 3×256 greedy, `--spec 3` | 144.0 tok/s (135.1 / 150.8 / 146.3) | — | 2026-12-12 |
 | `qwen4-35b-a3b-gsq-rco-iq3_s` | 262144 | 5×256 greedy, `--spec 3` | 149.2 tok/s median (154.0 / 149.9 / 149.2 / 147.6 / 146.9) | — | 2026-12-12 |

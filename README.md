@@ -6,15 +6,17 @@ that was actually running, copied verbatim — not a description of it.
 
 ## Setups
 
-| Setup | Model | Context | Engine | Measured decode |
-|---|---|---|---|---|
-| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA | 118.5 → 144.0 tok/s |
-| `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter | 295.6 tok/s (median of 4×256 greedy) |
+| Setup | Model | Context | Engine |
+|---|---|---|---|
+| `qwen4-35b-a3b-iq3_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ3_S | 131072 | Strata control 0.1.78, CUDA |
+| `qwen4-35b-a3b-iq2_s-128k` | Qwen4-35B-A3B GSQ-RCO IQ2_S | 131072 | Strata control 0.1.78, CUDA, MTP drafter |
 
-**Also served, not measured yet:** Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three
-shards each with one shared 28.8 GB n-gram table linked into both. They are in the menu and in every home's
-provider rows; no decode or prompt numbers have been taken on them. Files: `models/fetch-flashnext.sh`; run
-configs: `strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
+Also served: Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three shards each with one
+shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`; run configs:
+`strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
+
+Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
+[docs/benchmarks.md](docs/benchmarks.md).
 
 Every build is served at **two contexts** — 128K (131072) and 256K (262144): 27 builds × 2 = 54 launch presets,
 menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that menu as two provider rows
@@ -22,7 +24,7 @@ menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that
 on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
 `<id>-256k` answers 404.
 
-Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
+Recorded on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
 ## Quick start
 
