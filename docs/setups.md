@@ -1,7 +1,38 @@
-# Shipped setups
+# Models and shipped builds
 
 The builds this repo carries presets and run configs for, and how they appear in the menu. Product inventory, not
 instructions — the README covers how to use them.
+
+## The models, and what each is for
+
+Three families are wired here. All three are MoE models (a token touches a few billion of the parameters), all three
+are served at 128K and 256K, and all three fit this box only because Strata keeps the experts in RAM and the n-gram
+tables on SSD (see [why.md](why.md)).
+
+| Family | Size | Why it is here | Best for |
+|---|---|---|---|
+| **Qwen3.8-Flash-Next** | 125B total / 6B active per token, 48 layers × 512 experts, plus a 51B n-gram embedding | the strongest thing that runs on a 16 GiB card; long context and vision in one model | long agentic sessions (128K-256K of real prompt), code and analysis where quality matters more than speed; it is the slowest of the three here (~68 tok/s decode, 470 tok/s prefill measured) |
+| **Qwen4-35B-A3B** | 35B total / ~3B active | the daily driver: fastest measured build (295.6 tok/s with the MTP drafter), vision, and `.strata` tiers that fit a 16 GiB card alone | interactive work, tool loops, anything where latency matters; the tiers (Compact 15.3 GB, Balanced 24.9 GB, Ultra 28.1 GB) trade quality for VRAM/RAM |
+| **Inkling-2-Mini** | small MoE, ~10-20 GB per build | the cheapest complete model in the menu; native `.strata` packs plus a DFlash2 draft head | quick checks, small RAM budgets, a second opinion; the 10.5 GB SQ-10 fits where nothing else does |
+
+Published comparisons (not measured here): an RTX 5090 running Qwen3.8-Flash-Next under Strata scored Tier A in an
+independent 2026 benchmark, ~1.5 points behind the same model on a datacenter B300, at ~159 tok/s — the same shape of
+result this repo's numbers show on a smaller card (see `benchmarks.md` for ours).
+
+What the variants in the menu mean:
+
+- **`UD-…` sizes** are Unsloth's dynamic quants (mixed bit-widths, K-quant experts): the widest quality-per-GB range,
+  from `UD-IQ1_M`/`UD-Q2_0` up.
+- **`GSQ-RCO-…` sizes** are ISTA-DASLab's group-scaled, code-book-optimised quants — the reference builds the engine
+  documents and quickly benchmarks.
+- **`.strata` tiers** (Compact / Balanced / Ultra) are the engine's own packs: pre-split, pre-profiled, no first-serve
+  preparation, and the only way to run a 35B model inside 16 GiB of VRAM alone.
+- **abliterated / Swift / Coder** are re-tunes and re-quants of the same base model (refusal-free, a different
+  fine-tune, a code-tuned variant) — same menu mechanics, different behaviour.
+- **MTP / DFlash2 drafters** are the speculation heads that make decode 1.6-1.8x faster; the drafter is per family,
+  and the fetch scripts bring the one the engine picks.
+
+## Shipped builds
 
 | Setup | Model | Context | Engine |
 |---|---|---|---|

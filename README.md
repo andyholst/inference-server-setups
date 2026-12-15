@@ -17,6 +17,10 @@ What it gives you:
 - **The downloaders and their documentation** — `models/fetch-*.sh`, `models/DOWNLOAD-COMMANDS.md`,
   `docs/getting-models.md`.
 
+Why the engine makes that possible (VRAM as an expert cache, RAM holding all experts, SSD holding the n-gram
+table, the model's own speculation head) and why these setups are documented rather than remembered:
+[docs/why.md](docs/why.md).
+
 Recorded on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.02), 62 GiB RAM, Linux 7.3.6.
 
 ## Quick start
@@ -238,7 +242,8 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `docs/scripts.md` | every flag, env var and exit code of `apply.sh`, `strata-serve` and the four fetch scripts |
 | `models/DOWNLOAD-COMMANDS.md` | the pinned revision and exact `hf` command for every file in `~/models` |
 | `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
-| `docs/setups.md` | which builds ship here, at which contexts, and what the menu rows are |
+| `docs/why.md` | what this setup does, why Strata, why the configs are worth recording, what is gained and what is not |
+| `docs/setups.md` | the three model families: what each is for, what the quant/tier names mean, and which builds ship at which contexts |
 | `docs/benchmarks.md` | measured decode/prefill per build, the tuning levers with what each bought, and `scripts/bench.sh` |
 | `docs/loop-guards.md` | the anti-repetition sampling block and loop guards, and the measurements behind them |
 | `scripts/strata-serve` header | every flag and env knob of the picker/service wrapper |
