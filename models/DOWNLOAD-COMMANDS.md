@@ -5,10 +5,11 @@ Latest HF CLI through uv (resolves 2.7.0, always latest):
 hf() { uvx --from huggingface-hub hf "$@"; }
 ```
 
-Scope: the two families this box runs — **Qwen4-35B-A3B** and **Inkling-2-Mini** — with every build
-the engine's own table lists for them (`QWEN4_FAMILIES` / `INKLING_FAMILIES` in the terminal
-component's `setup.py`). Strata's other families (Qwen3.8-Flash-Next with its qwen/swift/coder/
-unsloth/gyro/nvfp4 entries, Qwen3.6-35B-A3B, Ornith, Hy4-Flash, Ling-3.2-Air) are out of scope here.
+Scope: the three families this box runs — **Qwen4-35B-A3B**, **Inkling-2-Mini** and **Qwen3.8-Flash-Next**
+with ONLY Unsloth's UD-IQ1_M + UD-Q2_0 — with every build the engine's own table lists for Qwen4 and
+Inkling (`QWEN4_FAMILIES` / `INKLING_FAMILIES` in the terminal component's `setup.py`). Every other
+Flash-Next family/size (qwen, coder, swift, gyro, unsloth's larger sizes) and Strata's remaining families
+(Qwen3.6-35B-A3B, Ornith, Hy4-Flash, Ling-3.2-Air) are out of scope here.
 
 Layout (one folder per quant, one shared folder per model, each runnable with `strata launch --model-path <dir>`):
 ```
@@ -17,11 +18,14 @@ Layout (one folder per quant, one shared folder per model, each runnable with `s
 ~/models/qwen4/qwen4-35b-a3b-strata/<compact|balanced|ultra>/
 ~/models/inkling/inkling-2-mini/<build>/               sq-20 sq-15 sq-10 gsq-rco-iq3_s ud-q4_k_xl
 ~/models/inkling/inkling-2-mini/shared/                tokenizer + config + dflash2.safetensors
+~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/ ud-iq1_m ud-q2_0 (3 shards each)
+~/models/flashnext/qwen3.8-flash-next-unsloth/shared/  mmproj + the one n-gram table both link to
 ```
 
 Everything, sequential, resumable and revision-diffed: `sh ~/models/fetch-all.sh` (`--check` lists what
-it would fetch, `--only qwen4|strata|inkling` fetches one part). `fetch-qwen4.sh` / `fetch-inkling.sh`
-remain the single-shot per-family versions.
+it would fetch, `--only qwen4|strata|inkling|flashnext` fetches one part, `FLASH_QUANTS=UD-Q2_0` or
+`FLASH_FAMILY=qwen` narrows the Flash-Next part). `fetch-qwen4.sh` / `fetch-inkling.sh` /
+`fetch-flashnext.sh` remain the single-shot per-family versions.
 
 ## Qwen4 — shared files (once)
 ```sh
@@ -180,6 +184,29 @@ Q=$I/gsq-rco-iq3_s; mkdir -p $Q; hf download ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-
 Q=$I/ud-q4_k_xl;    mkdir -p $Q; hf download unsloth/Inkling-2-Mini-GGUF Inkling-2-Mini-UD-Q4_K_XL.gguf --revision 8078d149286eec7193795413b9e0643da6d11fa1 --local-dir $Q; L $Q
 ```
 19.4 / 14.3 / 10.5 / 11.4 / 17.6 GB
+
+## Qwen3.8-Flash-Next — Unsloth UD-IQ1_M + UD-Q2_0 (rev f5d175de2cf7f720d45d6064019a81fcf056e986)
+```sh
+FN=$HOME/models/flashnext/qwen3.8-flash-next-unsloth
+SH=$FN/shared
+U=f5d175de2cf7f720d45d6064019a81fcf056e986; R=unsloth/Qwen3.8-Flash-Next-GGUF
+mkdir -p $SH
+hf download $R mmproj-BF16.gguf --revision $U --local-dir $SH
+# every size is three shards -- 1 the header, 2 the weights, 3 the n-gram (PLE) table the engine
+# reads beside them -- and shard 3 is the SAME file (same sha256) in UD-IQ1_M and UD-Q2_0, so it
+# is stored once in shared/ and each build links its own shard-3 name at it
+hf download $R UD-IQ1_M/Qwen3.8-Flash-Next-UD-IQ1_M-00003-of-00003.gguf --revision $U --local-dir $SH
+mv $SH/UD-IQ1_M/*.gguf $SH/; rmdir $SH/UD-IQ1_M
+S() { q=$1; lc=$(printf '%s' $q | tr A-Z a-z); Q=$FN/$lc; mkdir -p $Q
+      hf download $R $q/Qwen3.8-Flash-Next-$q-00001-of-00003.gguf $q/Qwen3.8-Flash-Next-$q-00002-of-00003.gguf --revision $U --local-dir $Q
+      mv $Q/$q/*.gguf $Q/; rmdir $Q/$q
+      ln -sf ../shared/Qwen3.8-Flash-Next-UD-IQ1_M-00003-of-00003.gguf $Q/Qwen3.8-Flash-Next-$q-00003-of-00003.gguf
+      ln -sf ../shared/mmproj-BF16.gguf $Q/; rm -rf $Q/.cache; }
+S UD-IQ1_M; S UD-Q2_0
+```
+39.2 + 41.7 GB of weights, 28.8 GB of n-gram table stored once, 0.9 GB projector (68.0 / 70.5 GB each
+including the table). `sh ~/models/fetch-flashnext.sh` does exactly this and skips what is already current.
+Nothing else is fetched: no other Flash-Next family or size, and nothing else from the engine's tables.
 
 ## Verify and start
 ```sh

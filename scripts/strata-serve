@@ -102,6 +102,15 @@ ENTRIES=(
   "inkling-2-mini|SQ-10|strata|inkling/inkling-2-mini/sq-10|Inkling-2-Mini-SQ-10.strata||SQ 10.5 GB"
   "inkling-2-mini|GSQ-RCO-IQ3_S|gguf|inkling/inkling-2-mini/gsq-rco-iq3_s|Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf||IQ3_S 11.4 GB"
   "inkling-2-mini|UD-Q4_K_XL|gguf|inkling/inkling-2-mini/ud-q4_k_xl|Inkling-2-Mini-UD-Q4_K_XL.gguf||Q4_K_XL 17.6 GB"
+  # Qwen3.8-Flash-Next, Unsloth's two smallest v3.1 builds (models/fetch-flashnext.sh).
+  # Each is three shards: shard 1 the header, shard 2 the weights, shard 3 the
+  # n-gram (PLE) table -- and that table is ONE file for both, so shared/ holds it
+  # once. The row names shard 2 (the weights) and its size, so the READY check
+  # measures what actually has to arrive; --gguf-dir still sees all three.
+  "unsloth|UD-IQ1_M|gguf|flashnext/qwen3.8-flash-next-unsloth/ud-iq1_m|Qwen3.8-Flash-Next-UD-IQ1_M-00002-of-00003.gguf||UD-IQ1_M 39.2 GB"
+  "unsloth|UD-Q2_0|gguf|flashnext/qwen3.8-flash-next-unsloth/ud-q2_0|Qwen3.8-Flash-Next-UD-Q2_0-00002-of-00003.gguf||UD-Q2_0 41.7 GB"
+  # The engine's other Flash-Next families are fetched with
+  # `fetch-flashnext.sh --family qwen|coder|swift` and get a row here the same way.
   # Compact and Balanced have no v3 row of their own: setup.py's FILES pins the v3
   # QAT bytes under the plain tier names (the remote file keeps "-v3", REMOTE_NAMES
   # maps it), and FILES_V2 keeps the earlier v2 bytes as a still-runnable install

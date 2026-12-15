@@ -4,12 +4,16 @@
 #   Qwen4-35B-A3B    ~/models/qwen4/qwen4-35b-a3b/<quant>/            + shared/
 #   Qwen4 Strata     ~/models/qwen4/qwen4-35b-a3b-strata/<tier>/      + shared/
 #   Inkling-2-Mini   ~/models/inkling/inkling-2-mini/<build>/         + shared/
+#   Qwen3.8-Flash-Next ~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/ + shared/
 #
-#   SCOPE: Qwen4-35B-A3B and Inkling-2-Mini only — every build the engine's own
-#   table lists for those two families (QWEN4_FAMILIES / INKLING_FAMILIES in
-#   setup.py of the engine's terminal component).  Strata's other families
-#   (Qwen3.8-Flash-Next with its qwen/swift/coder/unsloth/gyro/nvfp4 entries,
-#   Qwen3.6-35B-A3B, Ornith, Hy4-Flash, Ling-3.2-Air) are out of scope by choice.
+#   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, and of Qwen3.8-Flash-Next ONLY Unsloth's
+#   UD-IQ1_M + UD-Q2_0 (v3.1). The engine's tables list more families and sizes
+#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES in setup.py) — none of them is
+#   fetched here. FLASH_QUANTS narrows the two Flash-Next builds.
+#
+#   Flash-Next: each build is 3 shards, and shard 3 is the n-gram (PLE) table —
+#   the same file (same sha256) in both builds, so it lands once in shared/ and
+#   each build folder links its own shard-3 name at it: 28.8 GB stored once.
 #
 # HOW "LATEST" IS GUARANTEED
 #   Every run asks the HF API for the CURRENT revision of each repo and compares it
@@ -29,6 +33,8 @@
 #   ./fetch-all.sh --only qwen4     only GGUF quants + shared files
 #   ./fetch-all.sh --only strata    only the .strata engine builds
 #   ./fetch-all.sh --only inkling   only Inkling-2-Mini
+#   ./fetch-all.sh --only flashnext only Qwen3.8-Flash-Next (UD-IQ1_M + UD-Q2_0)
+#   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:
 #   ./fetch-all.sh 2>&1 | tee -a ~/models/fetch.log
@@ -41,18 +47,19 @@ while [ $# -gt 0 ]; do
     --force)           FORCE=1 ;;
     --only)            shift; ONLY=${1:-} ;;
     --only=*)          ONLY=${1#*=} ;;
-    -h|--help)         sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help)         sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
 done
-case $ONLY in ''|qwen4|strata|inkling) ;; *) echo "--only must be qwen4, strata or inkling" >&2; exit 2 ;; esac
+case $ONLY in ''|qwen4|strata|inkling|flashnext) ;; *) echo "--only must be qwen4, strata, inkling or flashnext" >&2; exit 2 ;; esac
 
 ROOT=${MODELS_DIR:-$HOME/models}
 STATE=$ROOT/.revisions
 Q4=$ROOT/qwen4/qwen4-35b-a3b
 STRATA=$ROOT/qwen4/qwen4-35b-a3b-strata
 INK=$ROOT/inkling/inkling-2-mini
+FN=$ROOT/flashnext/qwen3.8-flash-next
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 note() { printf '%s\n' "$*"; }
@@ -81,7 +88,8 @@ STR_INK=strata-engine/Inkling-2-Mini-Strata
 DF_INK=strata-engine/Inkling-2-Mini-DFlash2
 ISTA_INK=ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF
 UNS_INK=unsloth/Inkling-2-Mini-GGUF
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK")
+FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   85a51187d937d87d799be9a10fa30732ee31432c
@@ -93,6 +101,7 @@ FALLBACK=(
   04ecd36faef74e696f0a7b6b3c119264442a6234
   f0da1097633dd7c2f5733e4077cff861be122245
   8078d149286eec7193795413b9e0643da6d11fa1
+  f5d175de2cf7f720d45d6064019a81fcf056e986
 )
 
 declare -A SHA
@@ -124,14 +133,15 @@ done
 [ "$FORCE" = 1 ] && note "  (--force: every file will be re-downloaded)"
 
 # ── file lists / sizes at the resolved revision (cached per run) ─────────────
-tsv_of() { # tsv_of <repo>  ->  name<TAB>size
+tsv_of() { # tsv_of <repo>  ->  name<TAB>size<TAB>oid
   local r=$1 f="$TMP/${1//\//_}"
   if [ ! -s "$f" ]; then
     curl -sfL --max-time 60 "https://huggingface.co/api/models/$r/revision/${SHA[$r]}?blobs=true" 2>/dev/null \
-      | jq -r '.siblings[]? | [.rfilename, (.size // 0)] | @tsv' > "$f" || true
+      | jq -r '.siblings[]? | [.rfilename, (.size // 0), (.lfs.oid // "")] | @tsv' > "$f" || true
   fi
   cat "$f"
 }
+oid_of() { tsv_of "$1" | awk -F'\t' -v p="$2" '$1==p{print $3; exit}'; }
 names_of() { tsv_of "$1" | cut -f1; }
 size_of() { tsv_of "$1" | awk -F'\t' -v p="$2" '$1==p{print $2; exit}'; }
 has_file() { names_of "$1" | grep -qxF -- "$2"; }
@@ -501,17 +511,79 @@ ud-q4_k_xl|$UNS_INK|Inkling-2-Mini-UD-Q4_K_XL.gguf
 EOF
 }
 
+# ── Qwen3.8-Flash-Next: Unsloth UD-IQ1_M + UD-Q2_0 only ─────────────────────
+# Each size is three shards: 1 the header, 2 the weights, 3 the n-gram (PLE) table
+# the engine reads beside them. Shard 3 is the SAME file (same sha256, 05716382...)
+# in both sizes, so it is fetched once into shared/ and each folder links its own
+# shard-3 name at it: 28.8 GB stored once, not once per build.
+FND=$ROOT/flashnext/qwen3.8-flash-next-unsloth
+flashnext() {
+  local dir=$FND/shared q lc qd p i last tn o tdir canon
+  local index=$FND/shared/.table-oids
+  local quants=${FLASH_QUANTS:-UD-IQ1_M UD-Q2_0}
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  if has_file "$FN_UNS" mmproj-BF16.gguf; then
+    dl "flashnext shared: mmproj-BF16.gguf" "$dir" "$FN_UNS" mmproj-BF16.gguf
+  else
+    warn "$FN_UNS no longer ships mmproj-BF16.gguf - vision left out"
+  fi
+
+  # the one n-gram table: the last shard of the first size this run fetches
+  last=; o=
+  for q in $quants; do
+    mapfile -t p < <(names_of "$FN_UNS" | grep -E "^${q}/Qwen3[.]8-Flash-Next-${q}-[0-9]+-of-[0-9]+[.]gguf$" | sort)
+    [ ${#p[@]} -gt 0 ] || continue
+    last=${p[${#p[@]}-1]}; o=$(oid_of "$FN_UNS" "$last"); break
+  done
+  [ -n "$last" ] || { warn "no Flash-Next shards found in $FN_UNS - nothing to fetch"; return 1; }
+  tn=${last##*/}
+  canon=$(grep -m1 "^$o " "$index" 2>/dev/null | cut -d' ' -f2)
+  [ -z "$canon" ] && [ -e "$dir/$tn" ] && canon=$tn
+  if [ -z "$canon" ]; then
+    canon=$tn
+    adopt "$dir" "$last"
+    dl "flashnext shared: n-gram table ($tn)" "$dir" "$FN_UNS" "$last" || return 1
+    [ "$MODE" = check ] || printf '%s %s\n' "$o" "$tn" >> "$index"
+  else
+    note "flashnext: n-gram table already there as $canon"
+  fi
+
+  for q in $quants; do
+    lc=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+    qd=$FND/$lc
+    mapfile -t p < <(names_of "$FN_UNS" | grep -E "^${q}/Qwen3[.]8-Flash-Next-${q}-[0-9]+-of-[0-9]+[.]gguf$" | sort)
+    if [ ${#p[@]} -eq 0 ]; then warn "$FN_UNS has no $q shards - skipped"; continue; fi
+    last=${p[${#p[@]}-1]}; tn=${last##*/}
+    tdir=$qd
+    [ "$(oid_of "$FN_UNS" "$last")" = "$o" ] && tdir=$dir
+    i=0
+    for f in "${p[@]}"; do
+      i=$((i+1))
+      [ "$f" = "$last" ] && [ "$tdir" = "$dir" ] && continue      # linked below
+      adopt "$qd" "$f"
+      dl "flashnext $lc (shard $i/${#p[@]})" "$qd" "$FN_UNS" "$f"
+    done
+    [ "$MODE" = check ] && continue
+    mkdir -p "$qd"
+    ln -sfn "$(realpath --relative-to "$qd" "$dir/mmproj-BF16.gguf")" "$qd/mmproj-BF16.gguf"
+    [ "$tdir" = "$qd" ] || { ln -sfn "$(realpath --relative-to "$qd" "$dir/$canon")" "$qd/$tn"
+                             exp "$FN_UNS" "$last" "$qd/$tn"; }
+  done
+}
+
 # ── run ──────────────────────────────────────────────────────────────────────
 run_qwen4()  { qwen4_shared; qwen4_quants; }
 run_strata() { qwen4_strata; }
 run_ink()    { inkling; }
+run_fn()     { flashnext; }
 
 note ""
 case $ONLY in
   qwen4)   run_qwen4 ;;
   strata)  run_strata ;;
   inkling) run_ink ;;
-  *)       run_qwen4; note ""; run_strata; note ""; run_ink ;;
+  flashnext) run_fn ;;
+  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn ;;
 esac
 
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
@@ -527,7 +599,7 @@ if [ "$MODE" != check ]; then
     while IFS= read -r -d '' f; do
       find "$d" -maxdepth 1 -type f -newer "$f" -print -quit 2>/dev/null | grep -q . && rm -f "$f"
     done < <(find "$md" -name '*.incomplete' -print0 2>/dev/null)
-  done < <(find "$Q4" "$STRATA" "$INK" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
 fi
 for e in "${EXPECT[@]}"; do
   IFS='|' read -r repo rp lp <<< "$e"
@@ -551,7 +623,7 @@ if [ "$MODE" != check ]; then
     else
       warn "broken symlink: ${l#$ROOT/} -> ${t:-?}"; BAD=$((BAD+1))
     fi
-  done < <(find "$Q4" "$STRATA" "$INK" -type l 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" -type l 2>/dev/null)
 fi
 
 [ "$MODE" = fetch ] && cp "$TMP/revisions" "$STATE"
@@ -567,4 +639,4 @@ if [ "$FAIL" -gt 0 ] || [ "$BAD" -gt 0 ]; then
   exit 1
 fi
 note "=== done — all files present, current, and verified against the resolved revisions"
-du -sh "$Q4" "$STRATA" "$INK" 2>/dev/null
+du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" 2>/dev/null
