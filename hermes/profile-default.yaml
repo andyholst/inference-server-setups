@@ -1,0 +1,312 @@
+# Hermes default profile - inference-server setup (sanitized)
+#
+# Extracted from the live ~/.hermes/config.yaml (the default profile) on this host.
+# Only the inference-related sections are kept: model, providers, auxiliary,
+# delegation, compression, context. No API keys, no tokens, no paths, no
+# profile/personal settings (plugins, skills, approvals, kanban, telemetry,
+# update paths, etc.) are included.
+#
+# All 19 Hermes homes on the host (default + 18 profiles under profiles/) carry
+# the identical model/provider block: same default model, same 24 aliases, same
+# 23 provider models at context 131072 against http://127.0.0.1:8080/v1.
+
+model:
+  default: qwen4-35b-a3b-ud-iq3_xxs
+  provider: custom:strata
+  key_env: STRATA_API_KEY
+  context_window: 131072
+  aliases:
+    strata:
+      model: qwen4-35b-a3b-ud-iq3_xxs
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-q4_k_xl:
+      model: qwen4-35b-a3b-ud-q4_k_xl
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-q4_k_m:
+      model: qwen4-35b-a3b-ud-q4_k_m
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-iq4_xs:
+      model: qwen4-35b-a3b-ud-iq4_xs
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-iq3_xxs:
+      model: qwen4-35b-a3b-ud-iq3_xxs
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-q5_k_xl:
+      model: qwen4-35b-a3b-ud-q5_k_xl
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-q6_k_xl:
+      model: qwen4-35b-a3b-ud-q6_k_xl
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ud-q8_k_xl:
+      model: qwen4-35b-a3b-ud-q8_k_xl
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-gsq-rco-iq2_s:
+      model: qwen4-35b-a3b-gsq-rco-iq2_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-gsq-rco-iq3_xxs:
+      model: qwen4-35b-a3b-gsq-rco-iq3_xxs
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-gsq-rco-iq3_s:
+      model: qwen4-35b-a3b-gsq-rco-iq3_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-gsq-rco-iq3_xxs-abliterated:
+      model: qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-gsq-rco-iq2_s-abliterated:
+      model: qwen4-35b-a3b-gsq-rco-iq2_s-abliterated
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ukisai-gsq-rco-iq2_s:
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq2_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ukisai-gsq-rco-iq3_xxs:
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ukisai-gsq-rco-iq3_s:
+      model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-compact:
+      model: qwen4-35b-a3b-compact
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-balanced:
+      model: qwen4-35b-a3b-balanced
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-ultra:
+      model: qwen4-35b-a3b-ultra
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-inkling-sq-20:
+      model: inkling-2-mini-sq-20
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-inkling-sq-15:
+      model: inkling-2-mini-sq-15
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-inkling-sq-10:
+      model: inkling-2-mini-sq-10
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-inkling-gsq-rco-iq3_s:
+      model: inkling-2-mini-gsq-rco-iq3_s
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+    strata-inkling-ud-q4_k_xl:
+      model: inkling-2-mini-ud-q4_k_xl
+      provider: custom
+      base_url: http://127.0.0.1:8080/v1
+      key_env: STRATA_API_KEY
+      context_window: 131072
+  base_url: http://127.0.0.1:8080/v1
+providers:
+  strata:
+    name: strata
+    base_url: http://127.0.0.1:8080/v1
+    default_model: qwen4-35b-a3b-ud-iq3_xxs
+    key_env: STRATA_API_KEY
+    api_mode: chat_completions
+    context_length: 131072
+    discover_models: false
+    models:
+      qwen4-35b-a3b-ud-q4_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q4_k_m:
+        context_length: 131072
+      qwen4-35b-a3b-ud-iq4_xs:
+        context_length: 131072
+      qwen4-35b-a3b-ud-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q5_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q6_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-ud-q8_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq2_s:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_s:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
+        context_length: 131072
+      qwen4-35b-a3b-compact:
+        context_length: 131072
+      qwen4-35b-a3b-balanced:
+        context_length: 131072
+      qwen4-35b-a3b-ultra:
+        context_length: 131072
+      inkling-2-mini-sq-20:
+        context_length: 131072
+      inkling-2-mini-sq-15:
+        context_length: 131072
+      inkling-2-mini-sq-10:
+        context_length: 131072
+      inkling-2-mini-gsq-rco-iq3_s:
+        context_length: 131072
+      inkling-2-mini-ud-q4_k_xl:
+        context_length: 131072
+auxiliary:
+  vision:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 120
+    reasoning_effort: none
+    download_timeout: 30
+  compression:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 300
+    reasoning_effort: none
+  skills_hub:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 30
+  approval:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 30
+    reasoning_effort: none
+  review:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+  mcp:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 30
+  title_generation:
+    enabled: true
+    model_upgrade_enabled: false
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    prefer_fast_model: true
+    timeout: 30
+    reasoning_effort: none
+  memory_query_rewrite:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 8
+    reasoning_effort: none
+  tts_audio_tags:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 30
+  triage_specifier:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 120
+  kanban_decomposer:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 180
+  profile_describer:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 60
+    reasoning_effort: none
+  goal_judge:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 60
+  curator:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 600
+  monitor:
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 60
+    reasoning_effort: none
+  background_review:
+    enabled: false
+    provider: strata
+    model: qwen4-35b-a3b-ud-iq3_xxs
+    timeout: 120
+delegation:
+  model: qwen4-35b-a3b-ud-iq3_xxs
+  provider: strata
+  max_concurrent_children: 1
+  max_spawn_depth: 1
+  orchestrator_enabled: false
+  oneshot_max_children: 1
+compression:
+  threshold: 0.75
+  model_thresholds:
+    qwen4-35b-a3b: 0.75
+    inkling-2-mini: 0.75
+  protect_last_n: 12
+  threshold_tokens: 98304
+  proactive_prune_tokens: 48000
+context:
+  engine: compressor

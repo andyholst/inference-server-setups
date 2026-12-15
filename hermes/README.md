@@ -15,6 +15,12 @@ short `strata` alias — with the model id, endpoint and 131072 context window. 
 `strata/launch-presets/*.json` (one preset per served model, each with its own context), which is the source the
 aliases are derived from.
 
+`profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
+only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API keys, paths or
+profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes on the host
+(default + 18 profiles) carry the identical model/provider block, so this one file represents them; it matches
+`model-presets/strata-aliases.yaml` alias for alias (24 aliases, 23 provider models, context 131072).
+
 There are no 256K fragments: a 262144 run is `strata-serve <row> --context 262144`, which writes
 `--max-context 262144` into the installed run config and into `args_written`, so nothing has to be shipped for it.
 An alias's `context_window` must match whatever context the engine it points at is actually serving.

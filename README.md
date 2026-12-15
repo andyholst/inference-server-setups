@@ -47,6 +47,8 @@ strata/
                                                          so `strata presets list` / `show` see it on the host
 hermes/
   model-presets/strata-aliases.yaml                       every alias the host carries (endpoint only, no sampling)
+  profile-default.yaml                                    sanitized default-profile inference config (model, providers,
+                                                          auxiliary, delegation, compression, context; no keys/paths)
 scripts/
   apply.sh                                                installs the presets, the run configs, the wrapper and
                                                           the download scripts, then writes one Hermes alias per
