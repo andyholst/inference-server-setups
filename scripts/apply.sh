@@ -313,10 +313,13 @@ if [ "$HERMES" = 1 ]; then
     if [ -n "$SERVED_CTX" ]; then align_default "-p $p" "$MODEL" "$SERVED_CTX"; fi
   done
   # compaction must follow the model/provider the user picked, not a pinned default:
-  #  - model_overrides is keyed by PROVIDER name (explicit, wins before the URL-scoped
-  #    custom_providers lookup, which is first-entry-wins and cannot tell two providers on
-  #    one port apart). Both spellings are written because the runtime accepts
-  #    `strata-256k` and `custom:strata-256k` alike.
+  #  - no model_overrides. The window resolves from the route itself: an alias's explicit
+  #    context_window, else the provider entry's models.<id>.context_length (or the
+  #    entry-level context_length), looked up BY base_url. The two providers spell the same
+  #    loopback socket differently (`127.0.0.1` / `localhost`), so that lookup tells them
+  #    apart and a 256K pick resolves 262144 with no per-model table. The old table (4
+  #    provider spellings x 23 ids = 92 stanzas per home) restated those same numbers, so it
+  #    is dropped wherever it is found.
   #  - compression.threshold_tokens is an ABSOLUTE cap: leaving 98304 in place compacts a
   #    256K model at 37.5% of its window. Unset, `threshold: 0.75` scales with the window
   #    the selected model actually resolves (98304 at 128K, 196608 at 256K).
@@ -326,40 +329,26 @@ if [ "$HERMES" = 1 ]; then
   #  - delegation keeps its model/provider empty so children inherit the parent route.
   set_follow_compaction() {   # set_follow_compaction <profile flag or "">
     fflag=$1
-    fids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
-             python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
-           done | grep -v q2_k_xl | sort -u)
-    ovr=$(printf '%s\n' "$fids" | python3 -c '
-import json, sys
-ids = [l.strip() for l in sys.stdin if l.strip()]
-def sec(ctx):
-    return {i: {"context_window": ctx} for i in ids}
-print(json.dumps({
-    "strata": sec(131072), "custom:strata": sec(131072),
-    "strata-256k": sec(262144), "custom:strata-256k": sec(262144),
-}, sort_keys=True))')
     TASKS="vision compression skills_hub approval review mcp title_generation memory_query_rewrite \
 tts_audio_tags triage_specifier kanban_decomposer profile_describer goal_judge curator \
 monitor background_review"
     if [ "$DRY" = 1 ]; then
-      echo "hermes $fflag config set model_overrides (per provider, 131072 / 262144)"
+      echo "hermes $fflag config unset model_overrides (the window resolves from providers.<row>.models.<id>.context_length)"
       echo "hermes $fflag config unset compression.threshold_tokens; auxiliary.*.provider=auto, .model unset; delegation route unset"
       return
     fi
-    # the section, the aux tasks and the delegation route are already converged on every
-    # home after the first apply, and each `hermes config` call costs ~3.5 s: read first,
-    # write only what differs.
-    cur_ovr=$(hermes $fflag config get model_overrides --json 2>/dev/null || true)
-    cur_ovr=$(printf '%s' "$cur_ovr" | python3 -c 'import json,sys
-try: print(json.dumps(json.load(sys.stdin), sort_keys=True))
-except Exception: print("")' 2>/dev/null || true)
-    if [ "$cur_ovr" = "$ovr" ]; then
-      echo "hermes ${fflag:-default}: model_overrides already current"
-    else
-      # shellcheck disable=SC2086
-      hermes $fflag config set model_overrides "$ovr" --force >/dev/null
-      echo "hermes ${fflag:-default}: model_overrides written (4 provider spellings, 131072 / 262144)"
-    fi
+    # the aux tasks and the delegation route are already converged on every home after the
+    # first apply, and each `hermes config` call costs ~3.5 s: read first, write only what
+    # differs.
+    cur_ovr=$(hermes $fflag config get model_overrides --json 2>/dev/null | tr -d '[:space:]' || true)
+    case $cur_ovr in
+      ''|'{}'|'null') : ;;
+      *)
+        # shellcheck disable=SC2086
+        hermes $fflag config unset model_overrides >/dev/null 2>&1 || true
+        echo "hermes ${fflag:-default}: stale model_overrides dropped (the window resolves from the provider row)"
+        ;;
+    esac
     # shellcheck disable=SC2086
     hermes $fflag config unset compression.threshold_tokens >/dev/null 2>&1 || true
     cur_aux=$(hermes $fflag config get auxiliary --json 2>/dev/null || true)

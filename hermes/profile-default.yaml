@@ -1,10 +1,9 @@
 # Hermes default profile - inference-server setup (sanitized)
 #
 # Extracted from the live ~/.hermes/config.yaml (the default profile) on this host.
-# Only the inference-related sections are kept: model, model_overrides, providers,
-# auxiliary, delegation, compression, context. No API keys, no tokens, no paths, no
-# profile/personal settings (plugins, skills, approvals, kanban, telemetry,
-# update paths, etc.) are included.
+# Only the inference-related sections are kept: model, providers, auxiliary, delegation,
+# compression, context. No API keys, no tokens, no paths, no profile/personal settings
+# (plugins, skills, approvals, kanban, telemetry, update paths, etc.) are included.
 #
 # All 19 Hermes homes on the host (default + 18 profiles under profiles/) carry the
 # identical model/provider block: same default model, TWO route aliases (`strata` at
@@ -24,10 +23,14 @@
 #    call runs on the model that is actually selected instead of 404ing on a build the
 #    server is not serving
 #  - delegation carries no model/provider: children inherit the parent route
-#  - model_overrides is keyed by provider name (strata, custom:strata, strata-256k,
-#    custom:strata-256k): an explicit provider key wins before the URL-scoped lookup, and
-#    both spellings are written because a bare alias pick persists as the `custom:<name>`
-#    route while a provider-row pick stays on the provider name
+#  - there is NO model_overrides section. The window comes from the route itself: an alias's
+#    explicit context_window, else the provider entry's models.<id>.context_length (or the
+#    entry-level context_length), resolved BY base_url. The two provider rows spell the same
+#    loopback socket differently (`127.0.0.1` / `localhost`) precisely so that lookup can tell
+#    them apart, so a 256K pick resolves 262144 with no per-model table. The old table (four
+#    provider spellings - "strata", "custom:strata", "strata-256k", "custom:strata-256k" - x 23
+#    ids = 92 stanzas per home) restated exactly those numbers and was removed after measuring
+#    that resolution is unchanged without it.
 
 auxiliary:
   approval:
@@ -122,195 +125,6 @@ model:
   default: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s
   key_env: STRATA_API_KEY
   provider: custom:strata-256k
-model_overrides:
-  custom:strata:
-    inkling-2-mini-gsq-rco-iq3_s:
-      context_window: 131072
-    inkling-2-mini-sq-10:
-      context_window: 131072
-    inkling-2-mini-sq-15:
-      context_window: 131072
-    inkling-2-mini-sq-20:
-      context_window: 131072
-    inkling-2-mini-ud-q4_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-balanced:
-      context_window: 131072
-    qwen4-35b-a3b-compact:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq2_s:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_s:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
-      context_window: 131072
-    qwen4-35b-a3b-ud-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-ud-iq4_xs:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q4_k_m:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q4_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q5_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q6_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q8_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-ultra:
-      context_window: 131072
-  custom:strata-256k:
-    inkling-2-mini-gsq-rco-iq3_s:
-      context_window: 262144
-    inkling-2-mini-sq-10:
-      context_window: 262144
-    inkling-2-mini-sq-15:
-      context_window: 262144
-    inkling-2-mini-sq-20:
-      context_window: 262144
-    inkling-2-mini-ud-q4_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-balanced:
-      context_window: 262144
-    qwen4-35b-a3b-compact:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq2_s:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_s:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
-      context_window: 262144
-    qwen4-35b-a3b-ud-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-ud-iq4_xs:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q4_k_m:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q4_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q5_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q6_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q8_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-ultra:
-      context_window: 262144
-  strata:
-    inkling-2-mini-gsq-rco-iq3_s:
-      context_window: 131072
-    inkling-2-mini-sq-10:
-      context_window: 131072
-    inkling-2-mini-sq-15:
-      context_window: 131072
-    inkling-2-mini-sq-20:
-      context_window: 131072
-    inkling-2-mini-ud-q4_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-balanced:
-      context_window: 131072
-    qwen4-35b-a3b-compact:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq2_s:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_s:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
-      context_window: 131072
-    qwen4-35b-a3b-ud-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-ud-iq4_xs:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q4_k_m:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q4_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q5_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q6_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ud-q8_k_xl:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
-      context_window: 131072
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
-      context_window: 131072
-    qwen4-35b-a3b-ultra:
-      context_window: 131072
-  strata-256k:
-    inkling-2-mini-gsq-rco-iq3_s:
-      context_window: 262144
-    inkling-2-mini-sq-10:
-      context_window: 262144
-    inkling-2-mini-sq-15:
-      context_window: 262144
-    inkling-2-mini-sq-20:
-      context_window: 262144
-    inkling-2-mini-ud-q4_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-balanced:
-      context_window: 262144
-    qwen4-35b-a3b-compact:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq2_s:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq2_s-abliterated:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_s:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
-      context_window: 262144
-    qwen4-35b-a3b-ud-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-ud-iq4_xs:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q4_k_m:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q4_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q5_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q6_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ud-q8_k_xl:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq2_s:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_s:
-      context_window: 262144
-    qwen4-35b-a3b-ukisai-gsq-rco-iq3_xxs:
-      context_window: 262144
-    qwen4-35b-a3b-ultra:
-      context_window: 262144
 providers:
   strata:
     api_mode: chat_completions

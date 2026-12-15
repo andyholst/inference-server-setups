@@ -377,7 +377,7 @@ entry claims less context than the server holds trims or summarizes old tool res
 what it read, and it reads the same file again in the same 200-line page. Hermes had exactly that drift on this host:
 the profile's default model entry still claimed `context_window: 131072` in 13 of the 19 home profiles while the
 server was serving 262144. The per-build alias that carried the stale window is gone; the window now comes from
-`model.default` + the provider row (and `model_overrides`), and `./scripts/apply.sh --hermes` re-derives all three
+`model.default` + the provider row, and `./scripts/apply.sh --hermes` re-derives both
 from `/v1/models`. The fix it left behind is the compaction shape documented under "Compaction follows the model you
 pick".
 
@@ -535,13 +535,14 @@ which is wrong on a server that serves one build at a time:
 | `auxiliary.*` (compaction, titles, memory rewrite, …) | pinned to `strata` + `qwen4-35b-a3b-ud-iq3_xxs` — every side call 404s whenever another build is the one being served | `provider: auto`, no `model`: the side call runs on the model that is selected |
 | `delegation.model` / `.provider` | pinned to a build id | empty: a child inherits the parent's route |
 
-The window itself is resolved from the model, in this order: an alias's explicit `context_window`, then
-`model_overrides.<provider>.<model>.context_window`, then the provider entry's `models.<id>.context_length`, then a
-probe. `model_overrides` is keyed by **provider name**, and that is why both spellings (`strata-256k` and
-`custom:strata-256k`) are written: the provider-entry lookup matches on **base URL**, so it answers correctly only
-while the two providers name the endpoint differently — which is exactly why `strata-256k` carries `localhost` and
-`strata` carries `127.0.0.1` (both hit the same loopback listener; `localhost`'s `::1` attempt is refused and the
-connect falls back — measured `200` from `127.0.0.1`).
+The window itself is resolved from the model, in this order: an alias's explicit `context_window`, then the provider
+entry's `models.<id>.context_length`, then the entry-level `context_length`, then a probe. The provider-entry lookup
+matches on **base URL**, and that is why the two rows spell the same socket differently: `strata` names it
+`127.0.0.1`, `strata-256k` names it `localhost` (both hit the same loopback listener; `localhost`'s `::1` attempt is
+refused and the connect falls back — measured `200` from `127.0.0.1`). With the spelling split doing that work, a
+per-model `model_overrides` table is unnecessary: it said nothing the two provider entries did not already say, and
+it was written four times over (four provider spellings × 23 ids = 92 stanzas per home). It has been removed, and
+removing it was measured to leave every route's resolved window unchanged.
 
 That spelling split is not cosmetic: `/model` is built from `providers:` rows grouped by
 `(base_url, credential, api_mode, extra_headers)` and a group keeps only its FIRST row
@@ -550,9 +551,9 @@ That spelling split is not cosmetic: `/model` is built from `providers:` rows gr
 picker, while `-m strata-256k` still worked through the alias. Setting the two `base_url` values equal brings the
 bug back; `scripts/apply.sh --hermes` writes the split pair into every home.
 
-That matters for what `/model` promises: picking `custom:strata-256k` + a model id gets 262144 only through
-`model_overrides`; picking the `-256k` alias gets it through the alias's own `context_window`. Both paths are written
-by `./scripts/apply.sh --hermes`.
+That matters for what `/model` promises: picking `custom:strata-256k` + any model id gets 262144 through the
+provider row's per-model `context_length`; picking the `-256k` alias gets it through the alias's own
+`context_window`. Both paths are written by `./scripts/apply.sh --hermes`.
 
 ## Notes
 

@@ -19,7 +19,7 @@ selectable when the server holds one at a time. `scripts/apply.sh` writes the al
 purges them.
 
 `profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
-only `model`, `model_overrides`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
+only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
 keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
 on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
 matches `model-presets/strata-aliases.yaml` alias for alias (2 aliases: `strata` at 131072, `strata-256k` at 262144).
@@ -41,11 +41,12 @@ equal silently drops the 256K row from every home.
 at 131072, 196608 at 262144. Every `auxiliary.*` task is `provider: auto` with no `model`, so compaction, title
 generation and memory rewrite run on the model that is selected instead of 404ing on a build the server is not
 serving; `delegation` carries no route, so children inherit the parent's. The window is resolved from an alias's
-`context_window` first, then `model_overrides.<provider>.<model>.context_window`, then the provider entry's
-`models.<id>.context_length`. That second step is keyed by provider NAME and both spellings (`strata-256k`,
-`custom:strata-256k`) are written: the provider-entry lookup matches on base URL, and since the two providers differ
-in base-url spelling it can now tell them apart, but an override that does not depend on which of the two lookups
-wins is the safer record.
+`context_window` first, then the provider entry's `models.<id>.context_length` (or the entry-level
+`context_length`), matched on base URL. There is no `model_overrides` section: an earlier install wrote the same
+numbers four times over (four provider spellings — `strata`, `custom:strata`, `strata-256k`,
+`custom:strata-256k` — × 23 ids = 92 stanzas per home), and because the two providers differ in base-url spelling
+the URL-scoped lookup already answers correctly for both routes. Deleting the table was measured to leave every
+route's resolved window unchanged (262144 on the `localhost` row, 131072 on the `127.0.0.1` row).
 
 No model id ever carries a `-256k` suffix. The server serves one id per build; an id like
 `qwen4-35b-a3b-ud-q6_k_xl-256k` exists nowhere on it, so picking it answered
