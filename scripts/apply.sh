@@ -235,6 +235,58 @@ $(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); f=d["family"]; print(f+"-"+d["model"].lower()+"|"+str(d.get("context") or 131072))' "$f"
   done)
 EOF
+
+  # compaction must follow the model/provider the user picked, not a pinned default:
+  #  - model_overrides is keyed by PROVIDER name (explicit, wins before the URL-scoped
+  #    custom_providers lookup, which is first-entry-wins and cannot tell two providers on
+  #    one port apart). Both spellings are written because the runtime accepts
+  #    `strata-256k` and `custom:strata-256k` alike.
+  #  - compression.threshold_tokens is an ABSOLUTE cap: leaving 98304 in place compacts a
+  #    256K model at 37.5% of its window. Unset, `threshold: 0.75` scales with the window
+  #    the selected model actually resolves (98304 at 128K, 196608 at 256K).
+  #  - every auxiliary task (compaction, titles, memory rewrite, ...) is pointed at
+  #    provider `auto` with no model: a side call runs on the model that is selected, so
+  #    it cannot 404 on a build the server is not serving.
+  #  - delegation keeps its model/provider empty so children inherit the parent route.
+  set_follow_compaction() {   # set_follow_compaction <profile flag or "">
+    fflag=$1
+    fids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
+             python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
+           done | grep -v q2_k_xl | sort -u)
+    ovr=$(printf '%s\n' "$fids" | python3 -c '
+import json, sys
+ids = [l.strip() for l in sys.stdin if l.strip()]
+def sec(ctx):
+    return {i: {"context_window": ctx} for i in ids}
+print(json.dumps({
+    "strata": sec(131072), "custom:strata": sec(131072),
+    "strata-256k": sec(262144), "custom:strata-256k": sec(262144),
+}, sort_keys=True))')
+    if [ "$DRY" = 1 ]; then
+      echo "hermes $fflag config set model_overrides (per provider, 131072 / 262144)"
+      echo "hermes $fflag config unset compression.threshold_tokens; auxiliary.*.provider=auto, .model unset; delegation route unset"
+      return
+    fi
+    # shellcheck disable=SC2086
+    hermes $fflag config set model_overrides "$ovr" --force >/dev/null
+    # shellcheck disable=SC2086
+    hermes $fflag config unset compression.threshold_tokens >/dev/null 2>&1
+    for t in vision compression skills_hub approval review mcp title_generation memory_query_rewrite \
+             tts_audio_tags triage_specifier kanban_decomposer profile_describer goal_judge curator \
+             monitor background_review; do
+      # shellcheck disable=SC2086
+      hermes $fflag config set "auxiliary.$t.provider" auto --force >/dev/null
+      # shellcheck disable=SC2086
+      hermes $fflag config unset "auxiliary.$t.model" >/dev/null 2>&1
+    done
+    # shellcheck disable=SC2086
+    hermes $fflag config unset delegation.model >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    hermes $fflag config unset delegation.provider >/dev/null 2>&1
+    echo "hermes ${fflag:-default}: compaction follows the selected model (0.75 x window, aux + delegation inherit)"
+  }
+  set_follow_compaction ""
+  for p in $PROFILES; do set_follow_compaction "-p $p"; done
 fi
 
 cat <<'NEXT'

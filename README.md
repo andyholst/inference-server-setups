@@ -541,6 +541,29 @@ A model id must exist in the provider the alias points at: `providers.strata` / 
 the ids `/v1/models` reports. If a picker entry 404s with "currently serving '<id>'", the config carries an invented
 id (the old `<id>-256k` shape) — `./scripts/apply.sh --hermes` rewrites both providers from the launch presets.
 
+### Compaction follows the model you pick
+
+Three settings decide where a conversation gets compacted. Left on their defaults they all point at one fixed model,
+which is wrong on a server that serves one build at a time:
+
+| key | the wrong shape | the shape `apply.sh` writes |
+| --- | --- | --- |
+| `compression.threshold_tokens` | an **absolute** cap, e.g. 98304 — compacts a 256K model at 37.5% of its window | unset; `threshold: 0.75` scales with the window the selected model resolves (98304 at 131072, 196608 at 262144) |
+| `auxiliary.*` (compaction, titles, memory rewrite, …) | pinned to `strata` + `qwen4-35b-a3b-ud-iq3_xxs` — every side call 404s whenever another build is the one being served | `provider: auto`, no `model`: the side call runs on the model that is selected |
+| `delegation.model` / `.provider` | pinned to a build id | empty: a child inherits the parent's route |
+
+The window itself is resolved from the model, in this order: an alias's explicit `context_window`, then
+`model_overrides.<provider>.<model>.context_window`, then the provider entry's `models.<id>.context_length`, then a
+probe. `model_overrides` is keyed by **provider name**, and that is why both spellings (`strata-256k` and
+`custom:strata-256k`) are written: the provider-entry lookup matches on **base URL** and takes the *first* entry with
+a per-model context, so two providers on one port (`strata` and `strata-256k`, same `base_url`) are indistinguishable
+there — measured: with both on `http://127.0.0.1:8080/v1`, `models.<id>.context_length` resolves 131072 for either
+provider. The name-keyed override is what makes the 256K provider actually resolve 262144.
+
+That matters for what `/model` promises: picking `custom:strata-256k` + a model id gets 262144 only through
+`model_overrides`; picking the `-256k` alias gets it through the alias's own `context_window`. Both paths are written
+by `./scripts/apply.sh --hermes`.
+
 ## Notes
 
 - The run config's absolute paths point at this machine's model tree (`/home/asimov/models/...`). Adjust them if

@@ -16,13 +16,23 @@ context window (128K), and the `<name>-256k` alias the same model id with 262144
 `strata/launch-presets/*-128k.json` and pairing each with its `-256k` preset.
 
 `profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
-only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API keys, paths or
-profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes on the host
-(default + 18 profiles) carry the identical model/provider block, so this one file represents them; it matches
-`model-presets/strata-aliases.yaml` alias for alias (48 aliases, both contexts: 24 aliases at 131072 and 24 at
-262144). There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
+only `model`, `model_overrides`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
+keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
+on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
+matches `model-presets/strata-aliases.yaml` alias for alias (48 aliases, both contexts: 24 aliases at 131072 and 24
+at 262144). There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
 same 23 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
 (`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
+
+**Compaction follows the model you pick.** `compression.threshold_tokens` is unset (an absolute cap of 98304 stops a
+256K model at 37.5% of its window), so `threshold: 0.75` applies to the window the selected model resolves — 98304
+at 131072, 196608 at 262144. Every `auxiliary.*` task is `provider: auto` with no `model`, so compaction, title
+generation and memory rewrite run on the model that is selected instead of 404ing on a build the server is not
+serving; `delegation` carries no route, so children inherit the parent's. The window is resolved from an alias's
+`context_window` first, then `model_overrides.<provider>.<model>.context_window`, then the provider entry's
+`models.<id>.context_length`. That second step is keyed by provider NAME and both spellings (`strata-256k`,
+`custom:strata-256k`) are written because the provider-entry lookup matches on base URL and takes the first entry
+that has a per-model context — two providers on one port are indistinguishable there (measured: 131072 for either).
 
 No model id ever carries a `-256k` suffix. The server serves one id per build; an id like
 `qwen4-35b-a3b-ud-q6_k_xl-256k` exists nowhere on it, so picking it answered
