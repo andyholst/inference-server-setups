@@ -4,7 +4,8 @@
 #   ./scripts/apply.sh --dry-run          show what would change, change nothing
 #   ./scripts/apply.sh                    copy the launch presets, the model run configs,
 #                                         strata-serve into ~/bin and the download scripts
-#                                         + DOWNLOAD-COMMANDS.md into ~/models
+#                                         (fetch-all.sh, fetch-qwen4.sh, fetch-inkling.sh,
+#                                         fetch-flashnext.sh) + DOWNLOAD-COMMANDS.md into ~/models
 #   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
 #                                         the same model ids strata serve reports) and the two route
 #                                         aliases (strata, strata-256k) into the Hermes homes listed below
@@ -153,7 +154,7 @@ done
 
 # The alias layer is deliberately TWO entries -- `strata` (131072) and `strata-256k`
 # (262144) -- and both name the model the server is actually serving. The model menu is the
-# providers block below (23 ids at each context, one picker row per context); a per-model
+# providers block below (one id per build, at each context, one picker row per context); a per-model
 # alias per context repeated that menu a third time (48 aliases, 9 KB per home, and `strata`
 # was byte-identical to `strata-ud-iq3_xxs`, as was its -256k twin) and implied a choice the
 # server never has at one moment: it serves ONE model and answers 404 "not loaded; currently

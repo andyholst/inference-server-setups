@@ -27,7 +27,9 @@
 #                                       whether it is ready
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
-#   strata-serve --setup-only <model>   write the run config (parameters) and stop
+#   strata-serve --setup-only <model>   write the run config (parameters) and its launch preset, then stop
+#                                       (the preset is what `strata launch --preset` and the Hermes
+#                                        model ids are built from, so it is written with the config)
 #   strata-serve --verify [model...]    start each downloaded model, wait for its
 #                                       /health, stop it, next (one at a time)
 #   strata-serve --tune [model...]      measure each model at 128K with `strata tune

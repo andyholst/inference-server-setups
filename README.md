@@ -14,9 +14,14 @@ Every setup here is the artifact that was actually running, copied verbatim — 
 
 The first row is the tuned IQ3_S install. The second is the IQ2_S install at 128K, the fastest measured here.
 
+**Also served, not measured yet:** Qwen3.8-Flash-Next (Unsloth UD-IQ1_M 39.2 GB and UD-Q2_0 41.7 GB, three shards
+each, one shared 28.8 GB n-gram table linked into both). They are in the menu and in every home's provider rows;
+no decode/prompt numbers have been taken on them here. Fetch with `models/fetch-flashnext.sh` (or
+`fetch-all.sh --only flashnext`), write their run configs with `strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
+
 Both served models are listed at **two contexts**: 128K (131072) and 256K (262144). The wrapper's model list carries
-each of the 25 builds twice (rows 01-25 are 128K, rows 26-50 the same models at 256K), `strata/launch-presets/` ships
-a preset for each build at each context (50 files), and every Hermes home gets that menu as **two provider rows**
+each of the 27 builds twice (rows 01-27 are 128K, rows 28-54 the same models at 256K), `strata/launch-presets/` ships
+a preset for each build at each context (54 files), and every Hermes home gets that menu as **two provider rows**
 plus **two route aliases** — `strata` (131072) and `strata-256k` (262144), both naming the model the server is
 actually serving. The alias layer is a shortcut, not a second copy of the menu: per-model aliases were tried (48 of
 them, one per build per context) and said 46 things twice while implying a choice the server never has at one moment.
@@ -28,7 +33,7 @@ model id ever carries a `-256k` suffix: the server does not serve one, and a pic
 provider's `context_length`, never in a model id.
 
 A 256K row is the 128K row with the context changed: `strata-serve <name>-256k`, `strata-serve --context 262144
-<name>`, or a 256K row number (26-50) starts the same model with `--context 262144` and writes 262144 into the
+<name>`, or a 256K row number (28-54) starts the same model with `--context 262144` and writes 262144 into the
 installed run config's `--max-context` (in `args` and `args_written`); a 128K launch writes 131072 back. The
 sampling block and loop guards are per model, so both contexts load the same one. Use the Hermes alias whose
 `context_window` matches the context the server was started at. The measurement sections below were taken while the
@@ -41,8 +46,8 @@ Hardware the numbers were taken on: RTX 4090 Laptop GPU (16 GiB, driver 620.85.0
 
 ```
 strata/
-  launch-presets/*.json                                  one preset per served model per context (50): 25 at 128K
-                                                         (context 131072) and the same 25 at 256K (context 262144).
+  launch-presets/*.json                                  one preset per served model per context (54): 27 at 128K
+                                                         (context 131072) and the same 27 at 256K (context 262144).
                                                          Vision off, and the engine flags that model's run config
                                                          was written with. Name is "<model id> 128K" / "<model
                                                          id> 256K" and the file is slug(name).json, which is how
@@ -399,6 +404,40 @@ strata launch --preset "qwen4-35b-a3b-gsq-rco-iq3_s 128K" --no-tui
 strata launch --preset "qwen4-35b-a3b-gsq-rco-iq2_s 128K" --no-tui      # the IQ2_S + MTP setup at 131072
 bin/strata-serve --context 262144 gsq-rco-iq2_s                      # 262144 instead: no preset needed
 ```
+
+## Adding a model to the menu — the five steps
+
+The chain that put Qwen3.8-Flash-Next UD-IQ1_M/UD-Q2_0 in the menu, in order. Any new build follows the same path;
+nothing in the engine downloads a model by itself.
+
+```sh
+# 1. fetch the files into ~/models/<family>/<build>/ beside a shared/ folder
+#    (layout and pinned revisions: models/DOWNLOAD-COMMANDS.md)
+./models/fetch-flashnext.sh                    # or fetch-all.sh --only flashnext|qwen4|strata|inkling
+
+# 2. write its run config AND its launch preset — this is `strata install`: it checks every
+#    shard by SHA-256, cuts the pack, writes ~/.local/share/strata/install/strata-<family>-<model>.json
+#    and ~/.config/strata/launch-presets/<family>-<model>-128k.json
+strata-serve --setup-only ud-iq1_m
+strata-serve --setup-only ud-iq1_m-256k        # the -256k suffix writes the 256K preset too
+
+# 3. copy the presets into the repo — apply.sh installs from here, and apply.sh --hermes
+#    derives the Hermes model ids from these files (family + "-" + model, lower-cased)
+cp -p ~/.config/strata/launch-presets/unsloth-ud-iq1_m-*.json strata/launch-presets/
+
+# 4. add one row per build to ENTRIES in scripts/strata-serve
+#    "<family>|<model>|<gguf|strata>|<folder under ~/models>|<file that must exist>||<label> <size> GB"
+
+# 5. push it everywhere, then check
+./scripts/apply.sh --hermes                    # presets + wrapper + download scripts + both provider rows
+strata-serve --list                            # the new rows: READY, cfg:yes
+strata-serve --presets                         # its 128K/256K presets: ok
+git add -A && git commit -m 'models: add <build> to the served set'
+```
+
+A row whose files are absent reads `ABSENT`; a row whose folder exists without the file reads `DOWNLOADING`; a
+partial file reads `PARTIAL`. None of those states blocks `apply.sh` — the id simply appears in the menu once the
+preset exists, so write the presets in the same breath as the run config.
 
 ## Serving any model in `~/models` from a menu
 

@@ -208,6 +208,10 @@ S UD-IQ1_M; S UD-Q2_0
 including the table). `sh ~/models/fetch-flashnext.sh` does exactly this and skips what is already current.
 Nothing else is fetched: no other Flash-Next family or size, and nothing else from the engine's tables.
 
+Next: `strata-serve --setup-only <model>` writes the run config and its launch preset, then
+`./scripts/apply.sh --hermes` from the repo puts the model in every Hermes home's menu (README, "Adding a model to
+the menu").
+
 ## Verify and start
 ```sh
 strata launch --model-path $Q4/gsq-rco-iq2_s --plan
