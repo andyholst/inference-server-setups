@@ -18,6 +18,25 @@ time (`strata` was byte-identical to `strata-ud-iq3_xxs`, as was its `-256k` twi
 selectable when the server holds one at a time. `scripts/apply.sh` writes the aliases map wholesale, which is what
 purges them.
 
+**The 256K row is a claim about the running preset, not a licence.** `strata` (131072) and `strata-256k`
+(262144) are the same socket at two contexts; the 262144 figure is only true while the served model was
+launched with a `-256k` launch preset (`strata/launch-presets/*-256k.json`). Pick the 256K row against a 128K
+run and the conversation is admitted to a window the server does not have — the repo's own
+`docs/loop-guards.md` failure shape. Check `/v1/models` (`max_model_len`) before trusting either number.
+
+**A `strata-terminal` box does not use :8080.** The repo's CB rows assume the engine front end on
+127.0.0.1:8080 (`strata serve`). Where the release Terminal runs instead — as on this host, on
+127.0.0.1:8082 with `inkling-2-mini-sq-15` — `apply.sh --hermes` would REPLACE that working `providers.strata`
+row with the 8080 one and leave the lane dead. On such a host write the pair by hand against the port that
+answers, keeping the two `base_url` spellings distinct:
+
+```sh
+hermes config set providers.strata-256k '{"name":"Strata Inkling 256k (local)","api":"http://localhost:8082/v1",
+ "key_env":"STRATA_API_KEY","default_model":"inkling-2-mini-sq-15","discover_models":false,
+ "models":{"inkling-2-mini-sq-15":{"context_length":262144}}}' --force
+```
+
+
 `profile-default.yaml` is the sanitized inference-side snapshot of the default profile's `~/.hermes/config.yaml`:
 only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
 keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
