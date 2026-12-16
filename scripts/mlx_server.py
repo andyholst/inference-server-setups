@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""mlx-server — list what is in ~/models, say whether THIS mlx-lm can load it, serve the pick.
+
+Installed by inference-server-setups/scripts/setup-mlx-server.sh; the shim it writes to
+~/.local/bin/mlx-server sets MLX_SERVER_PY / MLX_SERVER_PYLIB / MLX_SERVER_ICD and runs this file
+with the packaged MLX interpreter.
+
+    mlx-server --list                every model directory under ~/models: state, arch, mlx-lm support
+    mlx-server --support [PATTERN]   the model_types the installed mlx-lm implements (from its own tree)
+    mlx-server --check               overlay/packaged versions, GPU device, model types that must import
+    mlx-server                       picker (fzf, then gum, then a number) and serve the pick
+    mlx-server <dir|hf-repo> [...]   serve that model; every other flag goes to mlx_lm.server
+
+Support is decided by the engine, not by a list in a README: the model_type in a pack's config.json is
+resolved through mlx-lm's own MODEL_REMAPPING and then the module is imported. A pack whose module is
+absent is reported `no` and cannot be served by this build.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PY = os.environ.get("MLX_SERVER_PY") or sys.executable
+PYLIB = os.environ.get("MLX_SERVER_PYLIB") or os.path.join(
+    os.environ.get("MLX_SERVER_PREFIX", str(Path.home() / ".local/share/mlx-server")), "pylib"
+)
+ICD = os.environ.get("MLX_SERVER_ICD", "")
+MODELS = Path(os.environ.get("MODELS_DIR") or Path.home() / "models")
+DEFAULT_PORT = int(os.environ.get("MLX_SERVER_PORT") or 8090)
+
+_child_env = dict(os.environ)
+_child_env["PYTHONPATH"] = PYLIB + ((":" + _child_env["PYTHONPATH"]) if _child_env.get("PYTHONPATH") else "")
+if ICD and Path(ICD).exists():
+    _child_env["VK_ICD_FILENAMES"] = ICD
+
+_cache: dict[str, str] = {}
+
+
+def _run(code: str) -> tuple[int, str]:
+    """(returncode, combined output) from the packaged MLX interpreter."""
+    p = subprocess.run([PY, "-c", code], capture_output=True, text=True, env=_child_env)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def versions() -> tuple[str, str, str]:
+    """(mlx, mlx_lm, device) for the interpreter the shim points at."""
+    rc, out = _run(
+        "import mlx.core as mx, mlx_lm\n"
+        "print(f'{mx.__version__}|{mlx_lm.__version__}|{mx.default_device()}')"
+    )
+    if rc != 0:
+        return ("?", "?", out.split("\n")[-1][:60])
+    parts = out.split("\n")[-1].split("|")
+    return (parts[0], parts[1], parts[2] if len(parts) > 2 else "?")
+
+
+def engine_model_types() -> list[str]:
+    """Every model_type the installed mlx-lm implements, read from its own models/ tree."""
+    if "__types__" not in _cache:
+        rc, out = _run(
+            "import pathlib, mlx_lm.models as m\n"
+            "d = pathlib.Path(m.__file__).parent\n"
+            "names = sorted(p.name for p in d.iterdir() if p.is_dir() and (p / '__init__.py').exists())\n"
+            "print(' '.join(names))"
+        )
+        _cache["__types__"] = out.split("\n")[-1] if rc == 0 else ""
+    return _cache["__types__"].split()
+
+
+def remapping() -> dict:
+    if "__remap__" not in _cache:
+        rc, out = _run(
+            "import json\nfrom mlx_lm.models import MODEL_REMAPPING as R\nprint(json.dumps(R))"
+        )
+        _cache["__remap__"] = out.split("\n")[-1] if rc == 0 else "{}"
+    try:
+        return json.loads(_cache["__remap__"])
+    except Exception:
+        return {}
+
+
+def model_type_supported(model_type: str) -> tuple[str, str]:
+    """(resolved package, 'yes'|'no') for a config.json model_type."""
+    t = (model_type or "").lower().replace("-", "_")
+    if t not in _cache:
+        pkg = remapping().get(t, t)
+        _cache[t] = pkg
+        rc, _out = _run(f"import mlx_lm.models.{pkg}")
+        _cache["sup:" + t] = "yes" if rc == 0 else "no"
+    return _cache[t], _cache["sup:" + t]
+
+
+def dir_size(path: Path) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def inflight(path: Path) -> int:
+    n = 0
+    for root, _dirs, files in os.walk(path):
+        if os.path.basename(root) == "download":
+            n += sum(1 for f in files if f.endswith(".incomplete"))
+    return n
+
+
+def shard_state(path: Path) -> tuple[str, str]:
+    """(state, note) — READY when every shard the index names is present, whatever markers are left."""
+    idx = path / "model.safetensors.index.json"
+    missing = []
+    if idx.exists():
+        try:
+            names = set(json.loads(idx.read_text())["weight_map"].values())
+            missing = sorted(n for n in names if not (path / n).exists())
+        except Exception:
+            pass
+    live = inflight(path)
+    # a `.incomplete` marker left beside a complete shard is stale (crashed run, or an earlier
+    # attempt hf abandoned) — it must not dress a finished pack up as still downloading
+    if missing:
+        return ("DOWNLOADING" if live else "PARTIAL"), f"{len(missing)} shard(s) missing"
+    weights = list(path.glob("model*.safetensors")) + list(path.glob("*.gguf"))
+    if not weights:
+        return ("DOWNLOADING" if live else "ABSENT"), ("in flight" if live else "no weights")
+    return "READY", ""
+
+
+def discover() -> list[dict]:
+    rows = []
+    if not MODELS.exists():
+        return rows
+    for cfg in sorted(MODELS.glob("**/config.json")):
+        d = cfg.parent
+        if "huggingface" in d.parts or ".cache" in d.parts:
+            continue
+        if len(d.relative_to(MODELS).parts) > 4:
+            continue
+        try:
+            c = json.loads(cfg.read_text())
+        except Exception:
+            continue
+        mt = c.get("model_type") or (c.get("text_config") or {}).get("model_type") or "?"
+        pkg, sup = model_type_supported(mt)
+        q = c.get("quantization") or c.get("quantization_config") or {}
+        bits = q.get("bits")
+        state, note = shard_state(d)
+        rows.append(
+            dict(path=str(d), name=str(d.relative_to(MODELS)), state=state, note=note,
+                 arch=mt, pkg=pkg, supported=sup, size=dir_size(d), bits=bits,
+                 experts=c.get("num_experts") or (c.get("text_config") or {}).get("num_experts"))
+        )
+    return rows
+
+
+def fmt(n: int) -> str:
+    return f"{n / 1e9:6.1f} GB"
+
+
+def cmd_list(as_json: bool = False) -> int:
+    rows = discover()
+    if as_json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    if not rows:
+        print(f"nothing under {MODELS} (a model directory is one that holds config.json)")
+        return 1
+    mlx_v, lml_v, dev = versions()
+    print(f"{MODELS}  |  mlx {mlx_v}  mlx-lm {lml_v}  {dev}   [{'qwen4_exp ok' if model_type_supported('qwen4_exp')[1] == 'yes' else 'qwen4_exp MISSING'}]")
+    w = max(len(r["name"]) for r in rows)
+    print(f"{'STATE':<12} {'NAME':<{w}}  {'ARCH':<14} {'MLX-LM':<6} {'QUANT':<6} {'SIZE':>10}  NOTE")
+    for r in rows:
+        quant = f"{r['bits']}b" if r["bits"] else "-"
+        print(f"{r['state']:<12} {r['name']:<{w}}  {r['arch']:<14} {r['supported']:<6} {quant:<6} {fmt(r['size']):>10}  {r['note']}")
+    ok = sum(1 for r in rows if r["supported"] == "yes")
+    print(f"\n{ok}/{len(rows)} discovered packs have a model implementation in this mlx-lm build")
+    if ok < len(rows):
+        print("a pack with MLX-LM=no cannot be served here: the engine has no module for its model_type")
+    return 0
+
+
+def cmd_support(pattern: str = "") -> int:
+    types = engine_model_types()
+    if pattern:
+        types = [t for t in types if pattern.lower() in t.lower()]
+    mlx_v, lml_v, _ = versions()
+    print(f"mlx-lm {lml_v} (mlx {mlx_v}) implements {len(types)} model types"
+          f"{f' matching {pattern!r}' if pattern else ''}:")
+    for i in range(0, len(types), 6):
+        print("  " + "  ".join(f"{t:<18}" for t in types[i:i + 6]).rstrip())
+    rm = remapping()
+    if rm and not pattern:
+        print("\nremapped (config model_type -> implementation):")
+        for k, v in sorted(rm.items()):
+            print(f"  {k:<22} -> {v}")
+    print("\nread from the installed tree, not a README: mlx_lm/models/*/ packages plus MODEL_REMAPPING")
+    return 0
+
+
+def cmd_check() -> int:
+    mlx_v, lml_v, dev = versions()
+    print(f"interpreter : {PY}")
+    print(f"overlay     : {PYLIB}")
+    print(f"mlx {mlx_v} | mlx-lm {lml_v} | device {dev}")
+    print(f"icd         : {ICD or '(none — macOS/Metal)'}")
+    rc, probe = _run(
+        "import mlx.core as mx\n"
+        "a=mx.random.normal((256,256),dtype=mx.float16); mx.eval(a@a)\n"
+        "print('gpu compute ok')"
+    )
+    print(f"gpu         : {'gpu compute ok' if rc == 0 else probe.splitlines()[-1] if probe else 'FAILED'}")
+    bad = 0
+    for t in [t for t in (os.environ.get("MLX_REQUIRED_TYPES") or "qwen4_exp").split(",") if t]:
+        pkg, sup = model_type_supported(t)
+        print(f"required    : {t} -> {pkg} {'ok' if sup == 'yes' else 'MISSING'}")
+        bad += sup != "yes"
+    return 1 if bad else 0
+
+
+def pick(rows: list[dict]) -> str | None:
+    ready = [r for r in rows if r["state"] == "READY" and r["supported"] == "yes"]
+    if not ready:
+        print("nothing runnable under %s (READY + a model implementation for its arch)" % MODELS, file=sys.stderr)
+        return None
+    menu = [f"{r['name']}  [{r['arch']}, {fmt(r['size']).strip()}]" for r in ready]
+    if shutil.which("fzf"):
+        p = subprocess.run(["fzf", "--prompt=mlx model> ", "--height=40%"], input="\n".join(menu),
+                           text=True, capture_output=True)
+        if p.returncode == 0 and p.stdout.strip():
+            return ready[menu.index(p.stdout.strip())]["path"]
+        return None
+    if shutil.which("gum"):
+        p = subprocess.run(["gum", "choose"] + menu, text=True, capture_output=True)
+        if p.returncode == 0 and p.stdout.strip():
+            return ready[menu.index(p.stdout.strip())]["path"]
+        return None
+    for i, m in enumerate(menu, 1):
+        print(f"  {i:2d}) {m}")
+    try:
+        n = int(input("serve which> ").strip())
+    except (ValueError, EOFError):
+        return None
+    return ready[n - 1]["path"] if 1 <= n <= len(ready) else None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(add_help=False, description="list/check/serve MLX models")
+    ap.add_argument("model", nargs="?", help="model directory or HF repo id; omit to pick")
+    ap.add_argument("--list", action="store_true", help="table of every model under MODELS_DIR")
+    ap.add_argument("--json", action="store_true", help="with --list: machine-readable")
+    ap.add_argument("--support", nargs="?", const="", metavar="PATTERN", help="model types this mlx-lm implements")
+    ap.add_argument("--check", action="store_true", help="engine, overlay, GPU and required model types")
+    ap.add_argument("--host", default=os.environ.get("MLX_SERVER_HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("-h", "--help", action="store_true")
+    args, passthrough = ap.parse_known_args()
+
+    if args.help:
+        print(__doc__)
+        print("serve flags are passed through to mlx_lm.server:")
+        print(_run("import mlx_lm.server") or "  (see `mlx-server --check` if this fails)")
+        return 0
+    if args.list:
+        return cmd_list(args.json)
+    if args.support is not None:
+        return cmd_support(args.support)
+    if args.check:
+        return cmd_check()
+
+    model = args.model
+    if not model:
+        model = pick(discover())
+        if not model:
+            return 2
+    argv = [PY, "-m", "mlx_lm.server", "--model", model, "--host", args.host, "--port", str(args.port)]
+    if not Path(model).exists() and Path(model).is_absolute():
+        print(f"no such model directory: {model}", file=sys.stderr)
+        return 2
+    if Path(model).exists():
+        st, note = shard_state(Path(model))
+        if st != "READY":
+            print(f"refusing to serve: {model} is {st.lower()} ({note}) — finish the fetch first",
+                  file=sys.stderr)
+            return 2
+        mt = "?"
+        try:
+            mt = json.loads((Path(model) / "config.json").read_text()).get("model_type", "?")
+        except Exception:
+            pass
+        pkg, sup = model_type_supported(mt)
+        if sup != "yes":
+            print(f"refusing to serve: model_type {mt} -> mlx_lm.models.{pkg} is not in this build\n"
+                  f"  fix: MLX_LM_REF=<sha whose tree has {pkg}> setup-mlx-server.sh --force", file=sys.stderr)
+            return 2
+    print(f"serving {model} on http://{args.host}:{args.port}/v1  (ctrl-c to stop)", file=sys.stderr)
+    os.execvpe(argv[0], argv + passthrough, _child_env)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

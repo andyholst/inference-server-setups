@@ -102,10 +102,34 @@ for both:
 ./models/fetch-selfforge.sh --check       # 10 files, 139.9 GB: iq2_xs iq2_s q4_k_m + mlx-3bit mlx-4bit
 ./models/fetch-selfforge.sh               # resumable, revision-diffed, size-verified
 
-./scripts/setup-mlx-server.sh             # mlx-lm from git main over the packaged Vulkan MLX + launcher
-mlx-server --list
+./scripts/setup-mlx-server.sh             # mlx-lm from git main over the packaged Vulkan MLX + mlx-server
+mlx-server --check                        # overlay, GPU device, and the model types that must import
+mlx-server --list                         # menu of ~/models: state, arch, mlx-lm support, quant, size
+mlx-server --support                      # every model_type THIS mlx-lm implements (126 packages)
+mlx-server                                # picker (fzf → gum → number) and serve the pick
 mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090
 ```
+
+`mlx-server` is the MLX counterpart of `strata-serve`: it does not take a model list from a README, it asks the
+engine. For every model directory under `~/models` it reads `config.json`, resolves `model_type` through
+mlx-lm's own `MODEL_REMAPPING`, imports the resulting module, and reports `MLX-LM yes|no` — plus `READY` /
+`DOWNLOADING` / `PARTIAL` / `ABSENT` from the shard index and hf's resume markers, the quant bits, and the size.
+It refuses to serve a pack whose state or architecture does not hold up, instead of failing 20 GB into a load.
+
+What it reports here (mlx-lm `0.32.3.dev30+g7c8a2a6f1` over mlx `0.32.4.dev…-vulkan`, 126 model packages):
+
+| model of interest | `model_type` | resolved package | loads |
+|---|---|---|---|
+| SelfForge-35B MLX 3-bit / 4-bit | `qwen4_exp` | `qwen4_exp` | **yes** — imports, and the 2B qwen3_5 pack served a real completion |
+| Qwen4 base / llama.cpp quants | `qwen4exp` (GGUF `general.architecture`) | n/a (GGUF lane) | llama.cpp v1.1.1+ only |
+| Qwen3.5-2B (cache) | `qwen3_5` | `qwen3_5` | yes — `mlx-server mlx-community/Qwen3.5-2B-MLX-4bit` answered |
+| Qwen3.5 MoE | `qwen3_5_moe` | `qwen3_5` (remapped) | yes, via the remap |
+| Qwen4 MoE non-pack checkpoints | `qwen4_moe` | `qwen4_moe` | **no** — no module in this build; the published SelfForge MLX packs are `qwen4_exp`, not this |
+
+Two claims worth correcting, both checked against the files rather than the cards: the canonical model card says
+the MLX quants "use the qwen4_moe architecture path" (both packs actually declare `qwen4_exp`), and it points at
+`mlx-lm` **main** — PyPI's `mlx-lm` 0.32.2 has no `qwen4_exp` and fails with `Model type qwen4_moe not
+supported`, which is exactly what this overlay exists to avoid.
 
 | lane | needs | fits |
 |---|---|---|

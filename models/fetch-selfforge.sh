@@ -263,6 +263,12 @@ if want gguf; then
   find "$SFG/shared/.cache/huggingface/download" -maxdepth 1 -name '*.incomplete' -delete 2>/dev/null
 fi
 
+# a finished MLX pack keeps hf's abandoned markers beside complete shards; clear them the same way
+for d in "$SF3" "$SF4"; do
+  [ -d "$d" ] || continue
+  find "$d/.cache/huggingface/download" -maxdepth 1 -name '*.incomplete' -delete 2>/dev/null
+done
+
 # ── verify: sizes vs the resolved revision + every link resolves ─────────────
 note ""
 note "=== verify"

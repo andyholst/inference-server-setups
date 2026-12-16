@@ -195,8 +195,31 @@ shadows the packaged `mlx_lm` 0.31.3 on `PYTHONPATH` without touching the packag
 | `MLX_SERVER_PREFIX` | where `pylib/` and (on macOS) `venv/` live |
 
 Verifies with real work, not `--help`: an MLX matmul on the GPU device, an import of every model type, and a
-`mlx_lm` import through the overlay. The launcher it writes: `mlx-server --list`, then
-`mlx-server <dir|hf-repo> [mlx_lm.server flags]`.
+`mlx_lm` import through the overlay.
+
+## mlx-server (installed by setup-mlx-server.sh)
+
+The MLX counterpart of `strata-serve`. The logic is `scripts/mlx_server.py`, installed to
+`~/.local/share/mlx-server/mlx_server.py`; `~/.local/bin/mlx-server` is a shim that pins the packaged
+interpreter, `PYTHONPATH=<overlay>` and the Vulkan ICD.
+
+| command | what it does |
+|---|---|
+| `mlx-server --list` | every model directory under `MODELS_DIR` (a directory with `config.json`): `STATE` (READY / DOWNLOADING / PARTIAL / ABSENT, from the shard index plus hf `.incomplete` markers), `ARCH` (config `model_type`), `MLX-LM yes\|no`, quant bits, size, note |
+| `mlx-server --list --json` | the same rows as JSON (for scripts) |
+| `mlx-server --support [PATTERN]` | the model types the **installed** mlx-lm implements, read from its own `mlx_lm/models/*/` tree, plus the `MODEL_REMAPPING` table |
+| `mlx-server --check` | interpreter, overlay path, mlx/mlx-lm versions, GPU device, a real matmul, and the required model types (`MLX_REQUIRED_TYPES`, default `qwen4_exp`) |
+| `mlx-server` | picker: fzf, then gum, then a numbered prompt over the READY **and** supported rows; serves the pick |
+| `mlx-server <dir\|hf-repo> [flags]` | serve that model; `--host` / `--port` are ours, everything else is appended to `mlx_lm.server` |
+
+Support is decided by the engine, not by a list in a README: `model_type` from the pack's `config.json` is
+resolved through mlx-lm's `MODEL_REMAPPING` (e.g. `qwen3_5_moe → qwen3_5`) and then imported. A pack whose
+module is absent is reported `no`, and a `READY`/`no` or incomplete pack is **refused** before the load starts.
+`MODELS_DIR` (default `~/models`) moves the menu.
+
+Measured on this box with the installer's default overlay (`mlx-lm 0.32.3.dev30+g7c8a2a6f1`, mlx
+`0.32.4.dev202611101859+7ec53476`, 126 model packages): `qwen4_exp` ok, `qwen3_5` ok, `qwen3_5_moe` remapped ok,
+`qwen4_moe` absent. PyPI's `mlx-lm` release has none of the qwen4 types, which is why the overlay exists.
 
 ---
 

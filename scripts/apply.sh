@@ -152,6 +152,7 @@ fi
 # the picker/service wrapper and the download scripts that fill ~/models
 copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
 copy "$ROOT/scripts/setup-mlx-server.sh" "$BIN_DIR"
+copy "$ROOT/scripts/mlx_server.py" "$BIN_DIR"
 for d in $DOWNLOADS; do
   copy "$ROOT/models/$d" "$MODELS_DIR"
 done
