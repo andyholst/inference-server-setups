@@ -143,10 +143,19 @@ the MLX quants "use the qwen4_moe architecture path" (both packs actually declar
 `mlx-lm` **main** — PyPI's `mlx-lm` 0.32.2 has no `qwen4_exp` and fails with `Model type qwen4_moe not
 supported`, which is exactly what this overlay exists to avoid.
 
-Measured here (M5 Pro 48 GB, Linux/asahi, MLX over the Vulkan Borealis ICD — not Metal): the 3-bit 24.7 GB pack
-loads in ~90 s and decodes **6.5–8.2 tok/s** on 115-token answers, coherent code and prose. That is the Vulkan
-path's MoE gather, not bandwidth: 3.5 bpw × ~1.5 GB of active weights per token against 273 GB/s allows ~180
-tok/s. The author's 14–20 tok/s figure is an M1 Ultra on Metal, which is the lane a Mac would get.
+Measured here (M5 Pro 48 GB, Linux/asahi, MLX over the Vulkan Borealis ICD — not Metal):
+
+| pack | size | result |
+|---|---|---|
+| 3-bit | 24.7 GB | loads in ~90 s, answers real requests, **6.7–8.2 tok/s** on 96–115-token answers, coherent code and prose; 39 of 44 GiB resident |
+| 4-bit | 31.8 GB | **does not load on this host**: `vkAllocateMemory failed: VK_ERROR_OUT_OF_DEVICE_MEMORY` (31.8 GB of weights against 31.6 GB free) |
+
+So on a 48 GB Apple-Silicon box the 3-bit pack is the one that works, and the 4-bit needs the macOS GPU wired
+limit raised (`sudo sysctl iogpu.wired_limit_mb=34000`) with nothing else on the GPU — on a 32/36 GB Mac it is out
+of reach entirely. `mlx-server` now prints that fit warning (pack size vs free memory) before the load instead of
+letting it die with a Vulkan OOM 20 GB in. Decode on the Vulkan path is the MoE gather, not bandwidth: 3.5 bpw ×
+~1.5 GB of active weights per token against 273 GB/s allows ~180 tok/s, and the author's 14–20 tok/s is an M1
+Ultra on Metal — the lane a Mac gets.
 
 | lane | needs | fits |
 |---|---|---|

@@ -335,6 +335,34 @@ def pick(rows: list[dict]) -> str | None:
     return ready[n - 1]["path"] if 1 <= n <= len(ready) else None
 
 
+def mem_available() -> int | None:
+    """Bytes of memory the machine can still hand out (None when it cannot be read)."""
+    if Path("/proc/meminfo").exists():
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+        return None
+    try:  # macOS: total RAM; the wired limit, not free pages, is what bites there
+        return int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout)
+    except Exception:
+        return None
+
+
+def fit_warning(path: Path) -> str:
+    """The pack's size against what is actually free — READY does not mean it fits."""
+    size = dir_size(path)
+    avail = mem_available()
+    if not avail:
+        return ""
+    if size <= 0.75 * avail:
+        return ""
+    if sys.platform == "darwin":
+        return (f"warning: {size / 1e9:.1f} GB of weights against {avail / 1e9:.0f} GB of RAM — raise the GPU "
+                f"wired limit first: sudo sysctl iogpu.wired_limit_mb={int(size / 1e6) + 2048}")
+    return (f"warning: {size / 1e9:.1f} GB of weights against {avail / 1e9:.1f} GB free — the load may fail with "
+            f"VK_ERROR_OUT_OF_DEVICE_MEMORY (stop other GPU work, or use a smaller quant)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(add_help=False, description="list/check/serve MLX models")
     ap.add_argument("model", nargs="?", help="model directory or HF repo id; omit to pick")
@@ -364,7 +392,9 @@ def main() -> int:
         model = pick(discover())
         if not model:
             return 2
-    argv = [PY, "-m", "mlx_lm.server", "--model", model, "--host", args.host, "--port", str(args.port)]
+    # `python -m mlx_lm server …` is the supported form on git main; `python -m mlx_lm.server`
+    # prints a deprecation notice on every start (mlx_lm/server.py __main__ shim)
+    argv = [PY, "-m", "mlx_lm", "server", "--model", model, "--host", args.host, "--port", str(args.port)]
     if not Path(model).exists() and Path(model).is_absolute():
         print(f"no such model directory: {model}", file=sys.stderr)
         return 2
@@ -390,6 +420,10 @@ def main() -> int:
                   f"  fix: MLX_LM_REF=<sha whose tree has {pkg}> setup-mlx-server.sh --force", file=sys.stderr)
             return 2
     print(f"serving {model} on http://{args.host}:{args.port}/v1  (ctrl-c to stop)", file=sys.stderr)
+    if Path(model).exists():
+        warn = fit_warning(Path(model))
+        if warn:
+            print(warn, file=sys.stderr)
     os.execvpe(argv[0], argv + passthrough, _child_env)
 
 

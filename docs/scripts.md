@@ -210,7 +210,7 @@ interpreter, `PYTHONPATH=<overlay>` and the Vulkan ICD.
 | `mlx-server --support [PATTERN]` | the model types the **installed** mlx-lm implements, read from its own `mlx_lm/models/*/` tree, plus the `MODEL_REMAPPING` table |
 | `mlx-server --check` | interpreter, overlay path, mlx/mlx-lm versions, GPU device, a real matmul, and the required model types (`MLX_REQUIRED_TYPES`, default `qwen4_exp`) |
 | `mlx-server` | picker: fzf, then gum, then a numbered prompt over the READY **and** supported rows; serves the pick |
-| `mlx-server <dir\|hf-repo> [flags]` | serve that model; `--host` / `--port` are ours, everything else is appended to `mlx_lm.server` |
+| `mlx-server <dir\|hf-repo> [flags]` | serve that model; `--host` / `--port` are ours, everything else is appended to `mlx_lm server` (the supported invocation on git main — `python -m mlx_lm.server` prints a deprecation notice). A pack larger than ~75 % of free memory gets a **fit warning** before the load, because `READY` is not `FITS`: the 4-bit SelfForge pack (31.8 GB) dies with `VK_ERROR_OUT_OF_DEVICE_MEMORY` on a 48 GB box while the 3-bit one (24.7 GB) serves |
 
 Support is decided by the engine, not by a list in a README: `model_type` from the pack's `config.json` is
 resolved through mlx-lm's `MODEL_REMAPPING` (e.g. `qwen3_5_moe → qwen3_5`) and then imported. A pack whose
