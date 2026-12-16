@@ -111,10 +111,22 @@ mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090
 ```
 
 `mlx-server` is the MLX counterpart of `strata-serve`: it does not take a model list from a README, it asks the
-engine. For every model directory under `~/models` it reads `config.json`, resolves `model_type` through
-mlx-lm's own `MODEL_REMAPPING`, imports the resulting module, and reports `MLX-LM yes|no` — plus `READY` /
-`DOWNLOADING` / `PARTIAL` / `ABSENT` from the shard index and hf's resume markers, the quant bits, and the size.
-It refuses to serve a pack whose state or architecture does not hold up, instead of failing 20 GB into a load.
+engine. It lists **every** build under `~/models` — the MLX packs and the GGUF quants, one row each — with a
+`LANE` column. For an MLX pack it reads `config.json`, resolves `model_type` through mlx-lm's own
+`MODEL_REMAPPING`, imports the resulting module and reports `MLX-LM yes|no`. For a GGUF it reads the file's own
+metadata block (`general.architecture`, `general.size_label`) and reports the `llama.cpp` lane, which
+`mlx_lm.server` cannot load. State (`READY` / `DOWNLOADING` / `PARTIAL` / `ABSENT`) comes from the shard index
+and hf's resume markers, plus the quant bits and the size. It refuses to serve a pack whose state or
+architecture does not hold up, instead of failing 20 GB into a load:
+
+```
+STATE        LANE  NAME                              ARCH         MLX-LM QUANT        SIZE  NOTE
+READY        mlx   selfforge/selfforge-35b-mlx-3bit  qwen4_exp    yes    3b        24.7 GB
+READY        mlx   selfforge/selfforge-35b-mlx-4bit  qwen4_exp    yes    4b        31.8 GB
+READY        gguf  selfforge/selfforge-35b/iq2_s     qwen4exp     n/a    -         23.3 GB  256x23B
+READY        gguf  selfforge/selfforge-35b/iq2_xs    qwen4exp     n/a    -         23.1 GB  256x23B
+READY        gguf  selfforge/selfforge-35b/q4_k_m    qwen4exp     n/a    -         36.1 GB  256x23B
+```
 
 What it reports here (mlx-lm `0.32.3.dev30+g7c8a2a6f1` over mlx `0.32.4.dev…-vulkan`, 126 model packages):
 
@@ -130,6 +142,11 @@ Two claims worth correcting, both checked against the files rather than the card
 the MLX quants "use the qwen4_moe architecture path" (both packs actually declare `qwen4_exp`), and it points at
 `mlx-lm` **main** — PyPI's `mlx-lm` 0.32.2 has no `qwen4_exp` and fails with `Model type qwen4_moe not
 supported`, which is exactly what this overlay exists to avoid.
+
+Measured here (M5 Pro 48 GB, Linux/asahi, MLX over the Vulkan Borealis ICD — not Metal): the 3-bit 24.7 GB pack
+loads in ~90 s and decodes **6.5–8.2 tok/s** on 115-token answers, coherent code and prose. That is the Vulkan
+path's MoE gather, not bandwidth: 3.5 bpw × ~1.5 GB of active weights per token against 273 GB/s allows ~180
+tok/s. The author's 14–20 tok/s figure is an M1 Ultra on Metal, which is the lane a Mac would get.
 
 | lane | needs | fits |
 |---|---|---|

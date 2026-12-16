@@ -153,10 +153,92 @@ def discover() -> list[dict]:
         bits = q.get("bits")
         state, note = shard_state(d)
         rows.append(
-            dict(path=str(d), name=str(d.relative_to(MODELS)), state=state, note=note,
+            dict(path=str(d), name=str(d.relative_to(MODELS)), state=state, note=note, lane="mlx",
                  arch=mt, pkg=pkg, supported=sup, size=dir_size(d), bits=bits,
                  experts=c.get("num_experts") or (c.get("text_config") or {}).get("num_experts"))
         )
+    return rows
+
+
+def gguf_header(path: Path, limit: int = 8 << 20) -> dict:
+    """Read a GGUF's metadata block (enough of it) — architecture, quant label, expert geometry."""
+    import struct
+
+    fmt = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<B", 10: "<Q", 11: "<q", 12: "<d"}
+    size = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+    out: dict = {}
+    with open(path, "rb") as f:
+        buf = f.read(limit)
+    if buf[:4] != b"GGUF":
+        return out
+    i = 4
+
+    def take(n: int) -> bytes:
+        nonlocal i
+        if i + n > len(buf):
+            raise EOFError
+        b = buf[i:i + n]
+        i += n
+        return b
+
+    def u32() -> int:
+        return struct.unpack("<I", take(4))[0]
+
+    def u64() -> int:
+        return struct.unpack("<Q", take(8))[0]
+
+    def string() -> str:
+        return take(u64()).decode("utf-8", "replace")
+
+    def value(t: int):
+        if t == 8:
+            return string()
+        if t == 9:
+            et, n = u32(), u64()
+            if et == 8:
+                return [string() for _ in range(n)]
+            take(n * size[et])
+            return None
+        v = struct.unpack(fmt[t], take(size[t]))[0]
+        return v
+
+    try:
+        version, n_tensors, n_kv = u32(), u64(), u64()
+        out["gguf_version"] = version
+        out["n_tensors"] = n_tensors
+        for _ in range(n_kv):
+            k, t = string(), u32()
+            v = value(t)
+            if k.startswith(("general.", "qwen4exp.", "qwen4.", "qwen3.")):
+                out[k] = v
+    except (EOFError, KeyError, struct.error):
+        pass
+    return out
+
+
+def gguf_packs() -> list[dict]:
+    """GGUF builds: the llama.cpp lane. One row per directory holding a .gguf."""
+    rows = []
+    if not MODELS.exists():
+        return rows
+    for g in sorted(MODELS.glob("**/*.gguf")):
+        d = g.parent
+        if "huggingface" in d.parts or ".cache" in d.parts:
+            continue
+        if len(d.relative_to(MODELS).parts) > 4:
+            continue
+        h = gguf_header(g)
+        arch = h.get("general.architecture") or "?"
+        state, note = "READY", h.get("general.size_label") or ""
+        rc_inflight = inflight(d)
+        if rc_inflight:
+            state, note = "DOWNLOADING", f"{rc_inflight} in flight"
+        elif g.stat().st_size < 1 << 30:
+            state, note = "PARTIAL", "suspiciously small"
+        rows.append(dict(path=str(d), name=str(d.relative_to(MODELS)), file=g.name, state=state, note=note,
+                         arch=arch, pkg="gguf", supported="n/a", lane="gguf", size=g.stat().st_size,
+                         bits=None, experts=h.get("qwen4exp.expert_count"),
+                         ctx=h.get("qwen4exp.context_length") or h.get("qwen3.context_length")))
     return rows
 
 
@@ -165,7 +247,8 @@ def fmt(n: int) -> str:
 
 
 def cmd_list(as_json: bool = False) -> int:
-    rows = discover()
+    rows = [r for r in discover()] + gguf_packs()
+    rows.sort(key=lambda r: r["name"])
     if as_json:
         print(json.dumps(rows, indent=1))
         return 0
@@ -175,13 +258,15 @@ def cmd_list(as_json: bool = False) -> int:
     mlx_v, lml_v, dev = versions()
     print(f"{MODELS}  |  mlx {mlx_v}  mlx-lm {lml_v}  {dev}   [{'qwen4_exp ok' if model_type_supported('qwen4_exp')[1] == 'yes' else 'qwen4_exp MISSING'}]")
     w = max(len(r["name"]) for r in rows)
-    print(f"{'STATE':<12} {'NAME':<{w}}  {'ARCH':<14} {'MLX-LM':<6} {'QUANT':<6} {'SIZE':>10}  NOTE")
+    print(f"{'STATE':<12} {'LANE':<5} {'NAME':<{w}}  {'ARCH':<12} {'MLX-LM':<6} {'QUANT':<6} {'SIZE':>10}  NOTE")
     for r in rows:
         quant = f"{r['bits']}b" if r["bits"] else "-"
-        print(f"{r['state']:<12} {r['name']:<{w}}  {r['arch']:<14} {r['supported']:<6} {quant:<6} {fmt(r['size']):>10}  {r['note']}")
-    ok = sum(1 for r in rows if r["supported"] == "yes")
-    print(f"\n{ok}/{len(rows)} discovered packs have a model implementation in this mlx-lm build")
-    if ok < len(rows):
+        print(f"{r['state']:<12} {r['lane']:<5} {r['name']:<{w}}  {r['arch']:<12} {r['supported']:<6} {quant:<6} {fmt(r['size']):>10}  {r['note']}")
+    mlx = [r for r in rows if r["lane"] == "mlx"]
+    ok = sum(1 for r in mlx if r["supported"] == "yes")
+    print(f"\n{ok}/{len(mlx)} MLX packs have a model implementation in this mlx-lm build"
+          f"; {len(rows) - len(mlx)} GGUF build(s) are the llama.cpp lane (mlx_lm.server cannot load them)")
+    if ok < len(mlx):
         print("a pack with MLX-LM=no cannot be served here: the engine has no module for its model_type")
     return 0
 
@@ -284,6 +369,11 @@ def main() -> int:
         print(f"no such model directory: {model}", file=sys.stderr)
         return 2
     if Path(model).exists():
+        if list(Path(model).glob("*.gguf")):
+            print(f"refusing to serve: {model} holds GGUF weights — that is the llama.cpp lane:\n"
+                  f"  llama-server -m {sorted(Path(model).glob('*.gguf'))[0]} --jinja -c 32768 --port {args.port}",
+                  file=sys.stderr)
+            return 2
         st, note = shard_state(Path(model))
         if st != "READY":
             print(f"refusing to serve: {model} is {st.lower()} ({note}) — finish the fetch first",

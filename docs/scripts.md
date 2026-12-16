@@ -205,7 +205,7 @@ interpreter, `PYTHONPATH=<overlay>` and the Vulkan ICD.
 
 | command | what it does |
 |---|---|
-| `mlx-server --list` | every model directory under `MODELS_DIR` (a directory with `config.json`): `STATE` (READY / DOWNLOADING / PARTIAL / ABSENT, from the shard index plus hf `.incomplete` markers), `ARCH` (config `model_type`), `MLX-LM yes\|no`, quant bits, size, note |
+| `mlx-server --list` | every build under `MODELS_DIR` — MLX packs (a dir with `config.json`) and GGUF quants (a dir with a `.gguf`, whose metadata block is read for `general.architecture`/size_label) — with `STATE` (READY / DOWNLOADING / PARTIAL / ABSENT, from the shard index plus hf `.incomplete` markers), `LANE` (`mlx`/`gguf`), `ARCH`, `MLX-LM yes\|no\|n/a`, quant bits, size, note |
 | `mlx-server --list --json` | the same rows as JSON (for scripts) |
 | `mlx-server --support [PATTERN]` | the model types the **installed** mlx-lm implements, read from its own `mlx_lm/models/*/` tree, plus the `MODEL_REMAPPING` table |
 | `mlx-server --check` | interpreter, overlay path, mlx/mlx-lm versions, GPU device, a real matmul, and the required model types (`MLX_REQUIRED_TYPES`, default `qwen4_exp`) |
