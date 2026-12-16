@@ -1,0 +1,43 @@
+# Hermes custom providers for the MLX lane — `mlx-server` on 127.0.0.1:8090, one per context.
+#
+# Model ids are what that server reports on /v1/models: mlx_lm.server names a model after the
+# `--model` argument it was started with, so a local pack's id IS its directory path (yml keys
+# quoted for that reason). `scripts/apply.sh --hermes-mlx` fills both blocks from
+# `mlx-server --list --json` (lane == "mlx"), so the ids always match what is on disk.
+#
+# Two blocks, same ids, different context — and, as with strata, the base_url spellings must
+# differ: Hermes groups `providers:` rows by (base_url, credential, api_mode, extra_headers) and
+# keeps only the first of a group, so two identical spellings would fold mlx-256k into mlx and the
+# 256K row would vanish from /model.
+#
+# Context: 131072 is the default here because it is the one that fits everywhere the pack does
+# (KV is ~30 KiB/token on qwen4exp — 3.75 GiB at 128k, 7.5 GiB at 256k — on top of 24.7 GB of
+# 3-bit weights). The 4-bit pack (31.8 GB) needs a 48 GB+ machine with the GPU wired limit raised
+# before a 128k window is real; on this host it fails to load at all with
+# VK_ERROR_OUT_OF_DEVICE_MEMORY. `mlx-server` prints that fit warning before the load.
+
+providers:
+  mlx:
+    api_mode: chat_completions
+    base_url: http://127.0.0.1:8090/v1
+    context_length: 131072
+    discover_models: false
+    key_env: MLX_API_KEY
+    models:
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
+        context_length: 131072
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
+        context_length: 131072
+    name: mlx
+  mlx-256k:
+    api_mode: chat_completions
+    base_url: http://localhost:8090/v1
+    context_length: 262144
+    discover_models: false
+    key_env: MLX_API_KEY
+    models:
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
+        context_length: 262144
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
+        context_length: 262144
+    name: mlx-256k

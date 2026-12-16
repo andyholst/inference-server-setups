@@ -1,0 +1,40 @@
+# Route aliases for the MLX lane. `mlx` / `mlx-256k` name whatever pack the server is serving at
+# the moment the alias is used; `selfforge-3bit` / `selfforge-4bit` name a specific pack.
+#
+# `mlx_lm.server` serves ONE model per process (its --model argument), so the per-pack alias for the
+# pack that is not running answers 404 "not loaded" on the first turn — the same shape as the strata
+# aliases in strata-aliases.yaml. Start the pack you want, then pick its alias:
+#
+#   mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090   # then: hermes -m mlx
+#   MLX_SERVER_PORT=8090 mlx-server --list                             # what is on disk
+#
+# One `mlx` alias rather than one per pack is enough for routing — a `custom` alias only has to name
+# an endpoint — but the per-pack ones are kept because the two packs differ by 7 GB of weights and
+# the caller usually knows which one it wants.
+
+model:
+  aliases:
+    mlx:
+      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
+      provider: custom
+      base_url: http://127.0.0.1:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 131072
+    mlx-256k:
+      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
+      provider: custom
+      base_url: http://localhost:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 262144
+    selfforge-3bit:
+      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
+      provider: custom
+      base_url: http://127.0.0.1:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 131072
+    selfforge-4bit:
+      model: /home/asimov/models/selfforge/selfforge-35b-mlx-4bit
+      provider: custom
+      base_url: http://127.0.0.1:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 131072
