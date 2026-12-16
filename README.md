@@ -82,11 +82,50 @@ scripts/
                                         home and verifies each home's model.default against /v1/models
   strata-serve                          the non-TUI picker: lists the builds in ~/models at both contexts,
                                         writes the picked model's run config (and its launch preset), serves it
+  setup-mlx-server.sh                   installs the MLX lane: mlx-lm from git main over the packaged
+                                        Vulkan MLX (--no-deps --target), probes the GPU and qwen4_exp,
+                                        and writes the `mlx-server` launcher to ~/.local/bin
 models/
   DOWNLOAD-COMMANDS.md                  the download plan for ~/models: layout, sources, pinned revisions
   fetch-all.sh  fetch-qwen4.sh          the resumable downloads; --check reports what is missing
   fetch-inkling.sh  fetch-flashnext.sh
+  fetch-selfforge.sh                    joshuaswarren/SelfForge-35B: 3 GGUF quants + 2 MLX packs (140 GB)
 ```
+
+## The other lane — SelfForge-35B on llama.cpp and MLX
+
+`Qwen/Qwen4-35B-A3B` is a 56.4B-total / ~3B-active MoE (`qwen4exp`: 256 experts, 8 per token, 30 of 40 layers
+linear-attention, untied 248K vocab). Two engines run it here without Strata, and this repo carries the parts
+for both:
+
+```sh
+./models/fetch-selfforge.sh --check       # 10 files, 139.9 GB: iq2_xs iq2_s q4_k_m + mlx-3bit mlx-4bit
+./models/fetch-selfforge.sh               # resumable, revision-diffed, size-verified
+
+./scripts/setup-mlx-server.sh             # mlx-lm from git main over the packaged Vulkan MLX + launcher
+mlx-server --list
+mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090
+```
+
+| lane | needs | fits |
+|---|---|---|
+| GGUF `IQ2_XS` 23.1 GB / `IQ2_S` 23.3 GB | llama.cpp that knows `LLM_ARCH_QWEN4EXP` (v1.1.1+) | 36 GB Mac / 24 GB card |
+| GGUF `Q4_K_M` 36.1 GB | same | ~48 GB, tight |
+| MLX 3-bit 24.7 GB | mlx-lm **git main** (PyPI's release has no `qwen4_exp`) | 36 GB Mac |
+| MLX 4-bit 31.8 GB | same | 48 GB+ |
+
+The MLX overlay is deliberate: `setup-mlx-server.sh` never installs `mlx` (the packaged `omarchy-mac-ml` build
+is the only one that can see this GPU) and only adds the model implementations the packaged `mlx-lm` release
+lacks, via `pip install --no-deps --target ~/.local/share/mlx-server/pylib`. On macOS the script builds a
+private venv with stock `mlx` instead and skips the Vulkan ICD.
+
+Both lanes keep the same layout contract as every other family here: a folder per build, shared files once in
+`<family>/<build>/shared/`, nothing renamed (the loader names are symlinks), and `--check` before anything is
+fetched.
+
+Note for downloads: the Xet transfer path measures 5.8 MB/s on this host against 44.9 MB/s for plain HTTP, so
+`fetch-selfforge.sh` sets `HF_HUB_DISABLE_XET=1` unless `HF_HUB_XET=1` is given. An `HF_TOKEN` from `~/.bashrc`
+is used when present (~43 MB/s sustained, shared across the parallel fetches).
 
 The `.strata` trees carry one generation per tier (Compact 15.3 GB, Balanced 24.9 GB, Ultra 28.1 GB — the `-v3`
 packs setup pins). Earlier bytes are archives under `v2/<tier>/`, never parked as `*.v2-old` beside the pack: the

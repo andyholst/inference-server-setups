@@ -216,6 +216,63 @@ Next: `strata-serve --setup-only <model>` writes the run config and its launch p
 `./scripts/apply.sh --hermes` from the repo puts the model in every Hermes home's menu (README, "Adding a model to
 the menu").
 
+## SelfForge-35B — joshuaswarren (gen-3.2, a Qwen4-35B-A3B fine-tune)
+
+Not a Strata pack: these are plain GGUF quants for llama.cpp and two self-contained MLX packs. Same layout
+contract as everything else here — one folder per build, metadata once in `shared/`, repo names kept.
+
+```
+~/models/selfforge/selfforge-35b/shared/          tokenizer.json tokenizer_config.json chat_template.jinja
+                                                  adapter_model.safetensors adapter_config.json (the rank-64 LoRA)
+~/models/selfforge/selfforge-35b/iq2_xs/          SelfForge-35B-gen3.2-IQ2_XS.gguf    23.1 GB
+~/models/selfforge/selfforge-35b/iq2_s/           SelfForge-35B-gen3.2-IQ2_S.gguf     23.3 GB
+~/models/selfforge/selfforge-35b/q4_k_m/          SelfForge-35B-gen3.2-Q4_K_M.gguf    36.1 GB
+~/models/selfforge/selfforge-35b-mlx-3bit/        5 shards + config/tokenizer          24.7 GB
+~/models/selfforge/selfforge-35b-mlx-4bit/        7 shards + config/tokenizer          31.8 GB
+```
+
+```sh
+# the three GGUF quants are whole files at the repo root (no shards, no PLE/mmproj sidecar)
+S=8750440995eb135f75e7185921cbee1c2cab52e4        # joshuaswarren/SelfForge-35B
+Q=$HOME/models/selfforge/selfforge-35b
+mkdir -p $Q/{shared,iq2_xs,iq2_s,q4_k_m}
+hf download joshuaswarren/SelfForge-35B tokenizer.json tokenizer_config.json chat_template.jinja \
+   adapter_config.json adapter_model.safetensors --revision $S --local-dir $Q/shared
+hf download joshuaswarren/SelfForge-35B SelfForge-35B-gen3.2-IQ2_XS.gguf --revision $S --local-dir $Q/iq2_xs
+hf download joshuaswarren/SelfForge-35B SelfForge-35B-gen3.2-IQ2_S.gguf  --revision $S --local-dir $Q/iq2_s
+hf download joshuaswarren/SelfForge-35B SelfForge-35B-gen3.2-Q4_K_M.gguf --revision $S --local-dir $Q/q4_k_m
+for d in iq2_xs iq2_s q4_k_m; do
+  for f in tokenizer.json tokenizer_config.json chat_template.jinja; do ln -sfn ../shared/$f $Q/$d/$f; done
+done
+rm -rf $Q/*/.cache $Q/shared/.cache
+
+# the MLX packs are separate repos, each a complete model directory (all files, not just the shards)
+M3=038d76ad03226bee7ef1c300e18460daa49e02d0       # joshuaswarren/SelfForge-35B-MLX-3bit
+M4=ef8a1cb4a4e62fa99662841da0b6fa9703ba8184       # joshuaswarren/SelfForge-35B-MLX-4bit
+for p in "3bit $M3" "4bit $M4"; do set -- $p
+  D=$HOME/models/selfforge/selfforge-35b-mlx-$1; mkdir -p $D
+  hf download joshuaswarren/SelfForge-35B-MLX-$1 --revision $2 --local-dir $D
+  rm -rf $D/.cache
+done
+```
+
+`sh ~/models/fetch-selfforge.sh` does exactly this (plus per-file revision diffing and size verification;
+`--check` first, `--only gguf|mlx|iq2_s|…` to narrow). Two notes that cost real time otherwise:
+
+- **Xet is 8x slower on this host** (5.8 vs 44.9 MB/s measured on the same file), so the script exports
+  `HF_HUB_DISABLE_XET=1` unless `HF_HUB_XET=1`. An `HF_TOKEN` (from `~/.bashrc`) matters: ~43 MB/s sustained,
+  and that ceiling is shared across parallel fetches, so more streams do not go faster.
+- **MLX needs mlx-lm from git main**, not PyPI: the release has no `qwen4_exp` and fails with
+  `Model type qwen4_moe not supported`. `scripts/setup-mlx-server.sh` installs exactly that overlay.
+
+Serve:
+
+```sh
+llama-server -m $Q/iq2_s/SelfForge-35B-gen3.2-IQ2_S.gguf --alias selfforge-35b --jinja -c 32768 \
+  -ctk q8_0 -ctv q8_0 --port 8080           # llama.cpp v1.1.1+ has LLM_ARCH_QWEN4EXP
+mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090    # after setup-mlx-server.sh
+```
+
 ## Verify and start
 ```sh
 strata launch --model-path $Q4/gsq-rco-iq2_s --plan

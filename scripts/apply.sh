@@ -3,9 +3,10 @@
 #
 #   ./scripts/apply.sh --dry-run          show what would change, change nothing
 #   ./scripts/apply.sh                    copy the launch presets, the model run configs,
-#                                         strata-serve into ~/bin and the download scripts
-#                                         (fetch-all.sh, fetch-qwen4.sh, fetch-inkling.sh,
-#                                         fetch-flashnext.sh) + DOWNLOAD-COMMANDS.md into ~/models
+#                                         strata-serve + setup-mlx-server.sh into ~/bin and the
+#                                         download scripts (fetch-all.sh, fetch-qwen4.sh,
+#                                         fetch-inkling.sh, fetch-flashnext.sh, fetch-selfforge.sh)
+#                                         + DOWNLOAD-COMMANDS.md into ~/models
 #   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
 #                                         the same model ids strata serve reports) and the two route
 #                                         aliases (strata, strata-256k) into the Hermes homes listed below
@@ -36,7 +37,7 @@ CONFIG_DIR=$HOME/.local/share/strata/install
 TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.json per tuned preset
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
-DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh"
+DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-selfforge.sh"
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 copy() {   # copy <source> <target-dir>
@@ -150,6 +151,7 @@ fi
 
 # the picker/service wrapper and the download scripts that fill ~/models
 copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
+copy "$ROOT/scripts/setup-mlx-server.sh" "$BIN_DIR"
 for d in $DOWNLOADS; do
   copy "$ROOT/models/$d" "$MODELS_DIR"
 done

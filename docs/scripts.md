@@ -157,6 +157,47 @@ Qwen3.8-Flash-Next, Unsloth's UD-IQ1_M and UD-Q2_0 only (three shards each, shar
 `./fetch-flashnext.sh --check` prints the plan; `FLASH_QUANTS=UD-Q2_0` narrows it; `MODELS_DIR` moves the root.
 Layout `~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/`.
 
+## fetch-selfforge.sh
+
+`joshuaswarren/SelfForge-35B` (gen-3.2, a Qwen4-35B-A3B fine-tune) into
+`~/models/selfforge/selfforge-35b/<iq2_xs|iq2_s|q4_k_m>/` + `shared/` and the two self-contained MLX packs
+`~/models/selfforge/selfforge-35b-mlx-{3bit,4bit}/` — 10 files, 139.9 GB.
+
+| flag / env | effect |
+|---|---|
+| `--check` | print the queue and the total size at the resolved revisions, fetch nothing |
+| `--force` | re-download every file even if unchanged (`--force-download` to hf) |
+| `--only gguf\|mlx` | the three GGUF quants + shared, or just the two MLX packs |
+| `--only iq2_xs\|iq2_s\|q4_k_m\|mlx-3bit\|mlx-4bit` | one build |
+| `FETCH_JOBS` (default 4) | downloads in flight; the HF ceiling here is ~43 MB/s total, so more streams do not help |
+| `HF_HUB_XET=1` | use the Xet transfer path (5.8 MB/s measured vs 44.9 for plain HTTP, which is the default here) |
+| `MODELS_DIR` | move the root off `~/models` |
+| `HF_TOKEN` | read from `~/.bashrc` when unset (authenticated pulls; anonymous ones are throttled harder) |
+
+Exit 0 only when every file matches the size at the revision it was resolved to and every link resolves;
+otherwise it lists the failures and exits 1, and a re-run resumes from the bytes already on disk.
+
+## setup-mlx-server.sh
+
+Installs the MLX lane and a `mlx-server` launcher. On Omarchy aarch64 MLX is the packaged Vulkan build
+(`omarchy-mac-ml`), which is the only one that can see this GPU, so the script installs **only** what the
+packaged venv lacks: `mlx-lm` from git main, `--no-deps --target ~/.local/share/mlx-server/pylib`, which
+shadows the packaged `mlx_lm` 0.31.3 on `PYTHONPATH` without touching the package. On macOS it creates
+`~/.local/share/mlx-server/venv` with stock `mlx` and no ICD override.
+
+| flag / env | effect |
+|---|---|
+| `--check` | report interpreter, MLX device, packaged vs overlay mlx-lm, model-type support; change nothing |
+| `--force` | reinstall the overlay (after `MLX_LM_REF` changes, or to repair a half-written `pylib/`) |
+| `MLX_LM_REF` (default `main`) | branch or sha of github.com/ml-explore/mlx-lm to install |
+| `MLX_REQUIRED_TYPES` (default `qwen4_exp`) | model types that must import, comma-separated; only these fail the run |
+| `MLX_SERVER_PORT` (default 8090) | default port baked into the launcher (`--port` still overrides) |
+| `MLX_SERVER_PREFIX` | where `pylib/` and (on macOS) `venv/` live |
+
+Verifies with real work, not `--help`: an MLX matmul on the GPU device, an import of every model type, and a
+`mlx_lm` import through the overlay. The launcher it writes: `mlx-server --list`, then
+`mlx-server <dir|hf-repo> [mlx_lm.server flags]`.
+
 ---
 
 ## Manual equivalent
