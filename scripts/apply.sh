@@ -369,21 +369,17 @@ set_mlx_aliases() {   # set_mlx_aliases <profile flag or "">
   target=${served:-$first}
   if [ -z "$target" ]; then echo "hermes ${aflag:-default}: no MLX pack on disk, aliases skipped" >&2; return 0; fi
   if [ "$DRY" = 1 ]; then
-    echo "hermes $aflag config set model.aliases += {mlx, mlx-256k, selfforge-3bit, selfforge-4bit} -> $target / packs on $MLX_PORT"
+    echo "hermes $aflag config set model.aliases += {mlx, mlx-256k} -> $target on $MLX_PORT"
     return
   fi
-  ablock=$(TA="$target" IDS="$MLX_IDS" PORT="$MLX_PORT" AFLAG="$aflag" python3 - <<'PY'
+  ablock=$(TA="$target" PORT="$MLX_PORT" AFLAG="$aflag" python3 - <<'PY'
 import json, os, subprocess
 port = os.environ["PORT"]
 target = os.environ["TA"]
-ids = [i for i in os.environ.get("IDS", "").split("\n") if i]
 
-def alias(model, base, ctx):
-    return {"model": model, "provider": "custom", "base_url": base,
+def alias(base, ctx):
+    return {"model": target, "provider": "custom", "base_url": base,
             "key_env": "MLX_API_KEY", "context_window": ctx}
-
-def base(spelling):
-    return "http://%s:%s/v1" % (spelling, port)
 
 out = {}
 # keep whatever is already configured (the strata aliases), then add the MLX ones
@@ -395,18 +391,16 @@ try:
         out.update({k: v for k, v in got.items() if isinstance(v, dict)})
 except Exception:
     pass
-out["mlx"] = alias(target, base("127.0.0.1"), 131072)
-out["mlx-256k"] = alias(target, base("localhost"), 262144)
-for i in ids:
-    name = os.path.basename(i)
-    short = "selfforge-3bit" if "3bit" in name else ("selfforge-4bit" if "4bit" in name else name)
-    out[short] = alias(i, base("127.0.0.1"), 131072)
+# two aliases, one per context — the same shape as the strata pair. No per-pack aliases: the model menu
+# is the provider rows, and a `custom:<name>` route resolves from those without one.
+out["mlx"] = alias("http://127.0.0.1:%s/v1" % port, 131072)
+out["mlx-256k"] = alias("http://localhost:%s/v1" % port, 262144)
 print(json.dumps(out, sort_keys=True))
 PY
 )
   # shellcheck disable=SC2086
   hermes $aflag config set model.aliases "$ablock" --force >/dev/null
-  echo "hermes ${aflag:-default}: model.aliases += mlx / mlx-256k / $(printf '%s\n' "$MLX_IDS" | grep . | xargs -r -n1 basename | tr '\n' ' ')"
+  echo "hermes ${aflag:-default}: model.aliases += mlx / mlx-256k on $target"
 }
 
 if [ "$HERMES" = 1 ]; then
@@ -436,7 +430,7 @@ if [ "$HERMES" = 1 ]; then
       set_mlx_provider "-p $p" 262144 "http://localhost:$MLX_PORT/v1"
       set_mlx_aliases "-p $p"
     done
-    echo "MLX lane wired: run \`mlx-server\`, then \`hermes -m mlx\` (or -m selfforge-3bit / selfforge-4bit)"
+    echo "MLX lane wired: run \`mlx-server\`, then \`hermes -m mlx\` (or -m mlx-256k for the 256K window)"
     exit 0
   fi
   set_provider "" strata 131072 http://127.0.0.1:8080/v1

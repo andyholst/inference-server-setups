@@ -1,16 +1,18 @@
-# Route aliases for the MLX lane. `mlx` / `mlx-256k` name whatever pack the server is serving at
-# the moment the alias is used; `selfforge-3bit` / `selfforge-4bit` name a specific pack.
+# Route aliases for the MLX lane — TWO, one per context, the same shape as the strata pair.
 #
-# `mlx_lm.server` serves ONE model per process (its --model argument), so the per-pack alias for the
-# pack that is not running answers 404 "not loaded" on the first turn — the same shape as the strata
-# aliases in strata-aliases.yaml. Start the pack you want, then pick its alias:
+# `mlx_lm.server` serves ONE model per process (its --model argument), so an alias names whatever pack is
+# loaded at the moment it is used, not a specific pack: start the pack you want, then pick the alias.
 #
 #   mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090   # then: hermes -m mlx
-#   MLX_SERVER_PORT=8090 mlx-server --list                             # what is on disk
+#   mlx-server --list                                                  # what is on disk / what fits
 #
-# One `mlx` alias rather than one per pack is enough for routing — a `custom` alias only has to name
-# an endpoint — but the per-pack ones are kept because the two packs differ by 7 GB of weights and
-# the caller usually knows which one it wants.
+# There are deliberately no per-pack aliases (selfforge-3bit / -4bit): the model menu is the two provider
+# rows in mlx-providers.yaml, and `model.provider: custom:mlx` resolves from those without an alias. A
+# per-pack alias also implied both packs were selectable at once, which the server never offers.
+#
+# 262144 is a claim about memory, not just a setting: KV is ~30 KiB/token on qwen4exp, so 256k costs 7.5 GiB
+# on top of 24.7 GB of 3-bit weights. On a 48 GB box that is the edge; the 4-bit pack does not load at all
+# there (measured: VK_ERROR_OUT_OF_DEVICE_MEMORY).
 
 model:
   aliases:
@@ -26,15 +28,3 @@ model:
       base_url: http://localhost:8090/v1
       key_env: MLX_API_KEY
       context_window: 262144
-    selfforge-3bit:
-      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
-      provider: custom
-      base_url: http://127.0.0.1:8090/v1
-      key_env: MLX_API_KEY
-      context_window: 131072
-    selfforge-4bit:
-      model: /home/asimov/models/selfforge/selfforge-35b-mlx-4bit
-      provider: custom
-      base_url: http://127.0.0.1:8090/v1
-      key_env: MLX_API_KEY
-      context_window: 131072

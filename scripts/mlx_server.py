@@ -151,10 +151,12 @@ def discover() -> list[dict]:
         pkg, sup = model_type_supported(mt)
         q = c.get("quantization") or c.get("quantization_config") or {}
         bits = q.get("bits")
+        window = (c.get("max_position_embeddings") or (c.get("text_config") or {}).get("max_position_embeddings")
+                  or c.get("context_length") or (c.get("text_config") or {}).get("context_length"))
         state, note = shard_state(d)
         rows.append(
             dict(path=str(d), name=str(d.relative_to(MODELS)), state=state, note=note, lane="mlx",
-                 arch=mt, pkg=pkg, supported=sup, size=dir_size(d), bits=bits,
+                 arch=mt, pkg=pkg, supported=sup, size=dir_size(d), bits=bits, window=window,
                  experts=c.get("num_experts") or (c.get("text_config") or {}).get("num_experts"))
         )
     return rows
@@ -217,27 +219,55 @@ def gguf_header(path: Path, limit: int = 8 << 20) -> dict:
 
 
 def gguf_packs() -> list[dict]:
-    """GGUF builds: the llama.cpp lane. One row per directory holding a .gguf."""
+    """GGUF builds: the llama.cpp lane. ONE row per build directory, not per file.
+
+    A repo layout links the shared PLE table and the projector into every build folder, so the same
+    bytes appear in 20 directories; the row names the largest real weight file in that directory and
+    ignores `mmproj*`. A directory holding only dangling links (shared/ not fetched yet) is reported
+    PARTIAL instead of raising — a broken symlink used to abort the whole listing.
+    """
     rows = []
     if not MODELS.exists():
         return rows
+    by_dir: dict[Path, list[Path]] = {}
     for g in sorted(MODELS.glob("**/*.gguf")):
         d = g.parent
         if "huggingface" in d.parts or ".cache" in d.parts:
             continue
         if len(d.relative_to(MODELS).parts) > 4:
             continue
-        h = gguf_header(g)
-        arch = h.get("general.architecture") or "?"
+        by_dir.setdefault(d, []).append(g)
+    for d, files in sorted(by_dir.items()):
+        real, dangling = [], []
+        for g in files:
+            if g.name.startswith("mmproj"):
+                continue
+            try:
+                if not g.exists():          # follows the link: False when shared/ is missing
+                    dangling.append(g.name)
+                    continue
+                real.append((g.stat().st_size, g))
+            except OSError:
+                dangling.append(g.name)
+        if not real:
+            rows.append(dict(path=str(d), name=str(d.relative_to(MODELS)), file=None, state="PARTIAL",
+                             note=f"{len(dangling)} dangling link(s)", arch="?", pkg="gguf", supported="n/a",
+                             lane="gguf", size=0, bits=None, experts=None, ctx=None))
+            continue
+        size, g = max(real)
+        try:
+            h = gguf_header(g)
+        except Exception:
+            h = {}
         state, note = "READY", h.get("general.size_label") or ""
-        rc_inflight = inflight(d)
-        if rc_inflight:
-            state, note = "DOWNLOADING", f"{rc_inflight} in flight"
-        elif g.stat().st_size < 1 << 30:
-            state, note = "PARTIAL", "suspiciously small"
+        live = inflight(d)
+        if live:
+            state, note = "DOWNLOADING", f"{live} in flight"
+        elif size < 1 << 30 and dangling:
+            state, note = "PARTIAL", "weights + dangling links"
         rows.append(dict(path=str(d), name=str(d.relative_to(MODELS)), file=g.name, state=state, note=note,
-                         arch=arch, pkg="gguf", supported="n/a", lane="gguf", size=g.stat().st_size,
-                         bits=None, experts=h.get("qwen4exp.expert_count"),
+                         arch=h.get("general.architecture") or "?", pkg="gguf", supported="n/a",
+                         lane="gguf", size=size, bits=None, experts=h.get("qwen4exp.expert_count"),
                          ctx=h.get("qwen4exp.context_length") or h.get("qwen3.context_length")))
     return rows
 
@@ -258,10 +288,14 @@ def cmd_list(as_json: bool = False) -> int:
     mlx_v, lml_v, dev = versions()
     print(f"{MODELS}  |  mlx {mlx_v}  mlx-lm {lml_v}  {dev}   [{'qwen4_exp ok' if model_type_supported('qwen4_exp')[1] == 'yes' else 'qwen4_exp MISSING'}]")
     w = max(len(r["name"]) for r in rows)
-    print(f"{'STATE':<12} {'LANE':<5} {'NAME':<{w}}  {'ARCH':<12} {'MLX-LM':<6} {'QUANT':<6} {'SIZE':>10}  NOTE")
+    print(f"{'STATE':<12} {'LANE':<5} {'NAME':<{w}}  {'ARCH':<12} {'MLX-LM':<6} {'QUANT':<6} {'SIZE':>10} {'128k/256k':<9}  NOTE")
     for r in rows:
         quant = f"{r['bits']}b" if r["bits"] else "-"
-        print(f"{r['state']:<12} {r['lane']:<5} {r['name']:<{w}}  {r['arch']:<12} {r['supported']:<6} {quant:<6} {fmt(r['size']):>10}  {r['note']}")
+        win = r.get("window") or r.get("ctx") or 0
+        # what the pack itself declares: both tiers are inside qwen4exp's 1M window, the binding
+        # constraint is memory, not the model
+        tiers = "/".join(t for t, n in (("128k", 131072), ("256k", 262144)) if win and win >= n) or "-"
+        print(f"{r['state']:<12} {r['lane']:<5} {r['name']:<{w}}  {r['arch']:<12} {r['supported']:<6} {quant:<6} {fmt(r['size']):>10} {tiers:<9}  {r['note']}")
     mlx = [r for r in rows if r["lane"] == "mlx"]
     ok = sum(1 for r in mlx if r["supported"] == "yes")
     print(f"\n{ok}/{len(mlx)} MLX packs have a model implementation in this mlx-lm build"
@@ -372,6 +406,9 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="engine, overlay, GPU and required model types")
     ap.add_argument("--host", default=os.environ.get("MLX_SERVER_HOST", "127.0.0.1"))
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--ctx", type=int, default=None,
+                    help="client window to verify against the pack (131072 or 262144); mlx_lm.server "
+                         "serves the model's own window, so this only checks and warns")
     ap.add_argument("-h", "--help", action="store_true")
     args, passthrough = ap.parse_known_args()
 
@@ -419,6 +456,24 @@ def main() -> int:
             print(f"refusing to serve: model_type {mt} -> mlx_lm.models.{pkg} is not in this build\n"
                   f"  fix: MLX_LM_REF=<sha whose tree has {pkg}> setup-mlx-server.sh --force", file=sys.stderr)
             return 2
+        if args.ctx:
+            # mlx_lm.server has no context flag: the window is the checkpoint's own
+            # max_position_embeddings. So `--ctx` can only be checked, not applied — which is the
+            # whole point, because a client told 262144 against a model that declares less starts
+            # dropping the oldest turns instead of erroring.
+            win = 0
+            try:
+                c = json.loads((Path(model) / "config.json").read_text())
+                win = (c.get("max_position_embeddings")
+                       or (c.get("text_config") or {}).get("max_position_embeddings") or 0)
+            except Exception:
+                pass
+            if win and args.ctx > win:
+                print(f"refusing to serve: --ctx {args.ctx} exceeds this pack's window ({win})", file=sys.stderr)
+                return 2
+            kv = args.ctx * 30720 / 2**30  # qwen4exp: 10 full-attn layers, 2 kv heads, 256 dim, fp16
+            print(f"ctx {args.ctx}: inside the pack's window"
+                  f"{f' ({win})' if win else ''}; KV ≈ {kv:.2f} GiB on top of the weights", file=sys.stderr)
     print(f"serving {model} on http://{args.host}:{args.port}/v1  (ctrl-c to stop)", file=sys.stderr)
     if Path(model).exists():
         warn = fit_warning(Path(model))
