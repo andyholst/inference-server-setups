@@ -6,9 +6,9 @@
 set -eu
 export HF_TOKEN=$(grep -m1 '^export HF_TOKEN=' "$HOME/.bashrc" | sed 's/^export HF_TOKEN="\{0,1\}\([^"]*\)"\{0,1\}$/\1/')
 hf() { uvx --from huggingface-hub hf "$@"; }
-UNS=85a51187d937d87d799be9a10fa30732ee31432c     # unsloth/Qwen4-35B-A3B-GGUF (setup.py 0.1.80 pin)
-ISTA=5ad37d0645bfce69cab202c1077fad1243e25bed    # ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
-ABL=2f4456647037c838b232c4a935f0eb73d7739bc2     # SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
+UNS=3260a77d6f04ad2a5b227b1915b6a1d148140fad     # unsloth/Qwen4-35B-A3B-GGUF (setup.py 0.1.80 pin)
+ISTA=38e9fe264223145a2c0b52e77d569da0a1161e9f    # ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (adds Q3_K* , Q4_K_S)
+ABL=6e9fe5b00021fe8b28d062e8467598b855819dc0     # SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
 UKIS=e7d39139c8de44ba535ae9b10c56bfa34870f160    # ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF
 # 0.1.80's HF_REVISION field is e45bb9529f2e6c3f4c2c91984926a3e1619f296d, which is a
 # revision of the BASE model Qwen/Qwen4-35B-A3B and only survives here in the MTP
@@ -53,6 +53,13 @@ echo "== UD-Q8_K_XL"; quant "$Q4/ud-q8_k_xl" x unsloth/Qwen4-35B-A3B-GGUF UD-Q8_
 echo "== GSQ-RCO-Q2_K_XL"; quant "$Q4/gsq-rco-q2_k_xl" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf --revision $ISTA; link "$Q4/gsq-rco-q2_k_xl" $PLE_Q8
 echo "== GSQ-RCO-IQ3_XXS"; quant "$Q4/gsq-rco-iq3_xxs" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --revision $ISTA; link "$Q4/gsq-rco-iq3_xxs" $PLE_Q8
 echo "== GSQ-RCO-IQ3_S"; quant "$Q4/gsq-rco-iq3_s" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf --revision $ISTA; link "$Q4/gsq-rco-iq3_s" $PLE_Q8
+# the 2026-12-16 K-quant set (Strata 0.2.32): Q3_K 16.6, Q3_K_XL 18.8, Q3_K_XXS 14.5, Q4_K_S 20.9 GB
+for n in Q3_K Q3_K_XL Q3_K_XXS Q4_K_S; do
+  lc=$(echo "$n" | tr 'A-Z' 'a-z')
+  echo "== GSQ-RCO-$n"
+  quant "$Q4/gsq-rco-$lc" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF "Qwen4-35B-A3B-GSQ-RCO-$n-00001-of-00002.gguf" --revision $ISTA
+  link "$Q4/gsq-rco-$lc" $PLE_Q8
+done
 # the refusal-free (abliterated) GSQ-RCO builds the engine lists
 echo "== GSQ-RCO-IQ3_XXS-abliterated"; quant "$Q4/gsq-rco-iq3_xxs-abliterated" x SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf --revision $ABL; link "$Q4/gsq-rco-iq3_xxs-abliterated" $PLE_Q8
 echo "== GSQ-RCO-IQ2_S-abliterated"; quant "$Q4/gsq-rco-iq2_s-abliterated" x SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf --revision $ABL; link "$Q4/gsq-rco-iq2_s-abliterated" $PLE_Q8

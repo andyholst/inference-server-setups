@@ -92,9 +92,9 @@ FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
 REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
-  85a51187d937d87d799be9a10fa30732ee31432c
-  5ad37d0645bfce69cab202c1077fad1243e25bed
-  2f4456647037c838b232c4a935f0eb73d7739bc2
+  3260a77d6f04ad2a5b227b1915b6a1d148140fad
+  38e9fe264223145a2c0b52e77d569da0a1161e9f
+  6e9fe5b00021fe8b28d062e8467598b855819dc0
   e7d39139c8de44ba535ae9b10c56bfa34870f160
   7075570aadec5c33168c9295521d032bc2b83c48
   5623ceb47d7a01db827460ce1c23e7818a75661b
@@ -254,7 +254,9 @@ UD-Q6_K_XL -
 UD-Q8_K_XL -
 EOF
   # ISTA-DASLab GSQ-RCO quants (single-shard names at repo root, PLE = Q8_0 table)
-  for name in IQ2_S Q2_K_XL IQ3_XXS IQ3_S; do
+  # The four K-quants at the end (Q3_K, Q3_K_XL, Q3_K_XXS, Q4_K_S) are the 2026-12-16 addition that
+  # shipped with Strata 0.2.32; the revision fallback for this repo moved with them.
+  for name in IQ2_S Q2_K_XL IQ3_XXS IQ3_S Q3_K Q3_K_XL Q3_K_XXS Q4_K_S; do
     q=$Q4/gsq-rco-$(echo "$name" | tr 'A-Z' 'a-z')
     [ "$MODE" = check ] || mkdir -p "$q"
     adopt "$q" "Qwen4-35B-A3B-GSQ-RCO-$name-00001-of-00002.gguf"
@@ -263,7 +265,7 @@ EOF
     link_q4 "$q" "$PLE_Q8"
   done
   # SC117's refusal-free (abliterated) GSQ-RCO builds the engine lists
-  for name in IQ3_XXS IQ2_S; do
+  for name in IQ3_XXS IQ2_S IQ3_S; do
     lc=$(echo "$name" | tr 'A-Z' 'a-z')
     q=$Q4/gsq-rco-$lc-abliterated
     f="Qwen4-35B-A3B-GSQ-RCO-$name-abliterated-00001-of-00002.gguf"
@@ -284,6 +286,15 @@ EOF
     dl "qwen4 ukisai-gsq-rco-$lc" "$q" "$UKIS_Q4" "$f"
     link_q4 "$q" "$PLE_Q8"
   done
+  # llama.cpp MTP / dflash drafters, published under MTP/ in the unsloth repo (0.24-3.76 GB). They
+  # are what the "llama.cpp + MTP" speedups in the 0.2.32 notes measure; the Strata engine carries
+  # its own MTP.strata sidecar, so these are opt-in for the llama.cpp lane only.
+  if [ "${WITH_MTP:-0}" = 1 ]; then
+    for f in MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf; do
+      has_file "$UNS_Q4" "$f" || { warn "$UNS_Q4 no longer ships $f"; continue; }
+      dl "qwen4 drafter $(basename "$f")" "$Q4/mtp" "$UNS_Q4" "$f"
+    done
+  fi
 }
 
 # ── Qwen4 Strata engine builds ───────────────────────────────────────────────

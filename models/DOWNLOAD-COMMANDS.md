@@ -67,24 +67,31 @@ Q=$Q4/ud-q8_k_xl;   mkdir -p $Q; hf download $R UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K
 24.7 / 23.7 / 20.5 / 17.2 / 27.8 / 30.5 / 40.5 GB. UD-Q4_K_M's second shard is the same IQ4_NL PLE
 table as UD-Q4_K_XL's, so both link the one shared file.
 
-## Qwen4 GGUF quants — ISTA-DASLab GSQ-RCO (rev 5ad37d0645bfce69cab202c1077fad1243e25bed, files at repo root)
+## Qwen4 GGUF quants — ISTA-DASLab GSQ-RCO (rev 38e9fe264223145a2c0b52e77d569da0a1161e9f, files at repo root)
 ```sh
-S=5ad37d0645bfce69cab202c1077fad1243e25bed; R=ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
+S=38e9fe264223145a2c0b52e77d569da0a1161e9f; R=ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
 Q=$Q4/gsq-rco-iq2_s;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf   --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 Q=$Q4/gsq-rco-q2_k_xl; mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 Q=$Q4/gsq-rco-iq3_xxs; mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 Q=$Q4/gsq-rco-iq3_s;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf   --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+# the 2026-12-16 K-quant set (the four quants the Strata 0.2.32 notes list)
+Q=$Q4/gsq-rco-q3_k;     mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf     --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+Q=$Q4/gsq-rco-q3_k_xl;  mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q3_K_XL-00001-of-00002.gguf  --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+Q=$Q4/gsq-rco-q3_k_xxs; mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+Q=$Q4/gsq-rco-q4_k_s;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q4_K_S-00001-of-00002.gguf   --revision $S --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 ```
-13.4 / 14.5 / 15.5 / 16.6 GB — all four use the shared **Q8_0** PLE table.
+13.4 / 14.5 / 15.5 / 16.6 GB for the IQ set, **16.6 / 18.8 / 14.5 / 20.9 GB** for Q3_K / Q3_K_XL / Q3_K_XXS / Q4_K_S — all eight use the shared **Q8_0** PLE table. The repo also publishes `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.9 GB, the vision projector) and `ngram-Q8_0` (21.8 GB, half the size of the 41 GB BF16 n-gram table that `WITH_NGRAM=1` fetches); neither is in the default plan.
 
-## Qwen4 — refusal-free (abliterated) GSQ-RCO, SC117 (rev 2f4456647037c838b232c4a935f0eb73d7739bc2)
+## Qwen4 — refusal-free (abliterated) GSQ-RCO, SC117 (rev 6e9fe5b00021fe8b28d062e8467598b855819dc0, files at repo root)
 ```sh
-A=2f4456647037c838b232c4a935f0eb73d7739bc2; R=SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
+A=6e9fe5b00021fe8b28d062e8467598b855819dc0; R=SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
 Q=$Q4/gsq-rco-iq3_xxs-abliterated; mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 Q=$Q4/gsq-rco-iq2_s-abliterated;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf   --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+Q=$Q4/gsq-rco-iq3_s-abliterated;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_S-abliterated-00001-of-00002.gguf   --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 ```
-15.5 / 13.4 GB — the same GSQ-RCO quants with the refusal direction removed. One HF file per quant (the
-second shard is the shared 40.96 GB PLE table), so only shard 1 is fetched.
+15.5 / 13.4 / 16.6 GB — the same GSQ-RCO quants with the refusal direction removed. One HF file per
+quant (the second shard is the shared 40.96 GB PLE table), so only shard 1 is fetched. IQ3_S was added
+2026-12-16; the revision below that date does not have it.
 
 ## Qwen4 — UkisAI Swift fine-tune of the GSQ-RCO builds (rev e7d39139c8de44ba535ae9b10c56bfa34870f160)
 ```sh
