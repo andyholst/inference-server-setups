@@ -148,6 +148,38 @@ for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
   fi
 done
 
+# Builds this engine refuses on this card. setup.py's gsq_hidden() refuses a GSQ-RCO build whose
+# expert types the installed engine has no kernels for (on NVIDIA: GSQ-RCO-Q2_K_XL and
+# UkisAI-GSQ-RCO-Q2_K_XL are Intel-Arc-only), so a downloaded, READY row can still be one that
+# `strata install` refuses. The row then says HIDDEN and the picker leaves it out, with the
+# engine's own sentence as the reason -- never a second, hardcoded list of build names.
+declare -A ENGINE_HIDDEN=()
+ctl=$(python3 -c 'import json, os
+p = os.path.expanduser("~/.local/share/strata/components/control/active.json")
+try:
+    print(os.path.join(os.path.dirname(p), json.load(open(p))["folder"]))
+except Exception:
+    print("")' 2>/dev/null) || ctl=
+if [ -n "${ctl:-}" ] && [ -d "$ctl" ]; then
+  while IFS=$'\t' read -r __hb __why; do
+    [ -n "$__hb" ] && ENGINE_HIDDEN["$__hb"]="$__why"
+  done < <(python3 - "$ctl" <<'PY' 2>/dev/null
+import sys
+ctl = sys.argv[1]
+sys.path[:0] = [ctl, ctl + "/strata_control"]
+try:
+    import qwen4_family as q
+except Exception:
+    sys.exit(0)
+for b in q.ALL_BUILDS:
+    why = q.gsq_hidden(b)
+    if why:
+        print(b.lower() + "\t" + " ".join(why.split()))
+PY
+)
+fi
+unset __hb __why ctl
+
 ctx_label() {
   case "$1" in
     131072) printf '128K' ;;
@@ -391,9 +423,11 @@ model_state() {  # folder primary "quant label"
 }
 
 row_line() {  # index
-  local i=$1 IFS='|' family model kind rel primary extra quant ctx state tag cfg cfgtag disp
+  local i=$1 IFS='|' family model kind rel primary extra quant ctx state tag cfg cfgtag disp why
   read -r family model kind rel primary extra quant ctx <<<"${ENTRIES[$i]}"
   state=$(model_state "$rel" "$primary" "$quant")
+  why=${ENGINE_HIDDEN[$(lower "$model")]:-}
+  [ -n "$why" ] && state=hidden
   tag=$([ "$kind" = strata ] && printf '.strata' || printf 'GGUF')
   cfgtag=$(cfg_tag_for "$rel")
   disp="$model$cfgtag"
@@ -404,8 +438,14 @@ row_line() {  # index
 
 print_list() {
   printf '%-4s %-11s %-16s %-16s %-4s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'CTX' 'FILES' 'CONFIG' 'FOLDER'
-  local i half=$(( ${#ENTRIES[@]} / 2 ))
+  local i half=$(( ${#ENTRIES[@]} / 2 )) b
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
+  if [ ${#ENGINE_HIDDEN[@]} -gt 0 ]; then
+    printf '\nhidden by this engine (not offered on this card, so not pickable):\n'
+    for b in "${!ENGINE_HIDDEN[@]}"; do
+      printf '  qwen4-35b-a3b-%s  %s\n' "$b" "${ENGINE_HIDDEN[$b]}"
+    done
+  fi
   printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K (add -256k to a name, or --context 262144)\ndownloads still running: tail -f %s/fetch.log\n' \
     "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$half" $((half + 1)) "${#ENTRIES[@]}" "$MODELS_ROOT"
 }
@@ -503,8 +543,13 @@ resolve_selector() {
 }
 
 choose_model() {
-  local lines=() out i picker=${STRATA_SERVE_PICKER:-auto}
-  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do lines+=("$(row_line "$i")"); done
+  local lines=() out i picker=${STRATA_SERVE_PICKER:-auto} why model
+  for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
+    IFS='|' read -r _ model _ <<<"${ENTRIES[$i]}"
+    why=${ENGINE_HIDDEN[$(lower "$model")]:-}
+    [ -n "$why" ] && continue                       # a build this engine refuses is not pickable
+    lines+=("$(row_line "$i")")
+  done
   if [ "$picker" = auto ] && [ -t 0 ] && command -v fzf >/dev/null 2>&1; then
     out=$(printf '%s\n' "${lines[@]}" | fzf --reverse --height=100% --no-sort \
       --prompt='strata serve > ' \
@@ -830,6 +875,11 @@ if [ "$VERIFY" -eq 1 ]; then
     IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
     vdisp="$MODEL$(cfg_tag_for "$REL") $(ctx_label "$RCTX")"
     STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
+    vwhy=${ENGINE_HIDDEN[$(lower "$MODEL")]:-}
+    if [ -n "$vwhy" ]; then
+      printf 'row %02d  %-16s skipped (this engine does not offer it here)\n' $((i + 1)) "$vdisp"
+      continue
+    fi
     if [ "$STATE" != ready ]; then
       printf 'row %02d  %-16s skipped (%s)\n' $((i + 1)) "$vdisp" "$STATE"
       continue
@@ -894,17 +944,26 @@ fi
 # only the first `strata-serve <model>` is left to do).
 if [ "$PRESETS" -eq 1 ]; then
   printf '#    MODEL                          PRESET                                STATE\n'
-  missing=0 noconfig=0
+  missing=0 noconfig=0 nhidden=0
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
     IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
+    why=${ENGINE_HIDDEN[$(lower "$MODEL")]:-}
+    if [ -n "$why" ]; then
+      # the engine refuses this build here, so it has no run config by design: its preset is
+      # reported as hidden, not as a row that could be set up (it never can on this card)
+      nhidden=$((nhidden + 1))
+      printf '%02d  %-30s %-37s %s\n' $((i + 1)) "${MODEL}$(cfg_tag_for "$REL")" \
+        "$(basename "$(preset_file "$FAMILY" "$MODEL" "$RCTX")")" "hidden"
+      continue
+    fi
     cfg=$(config_for "$FAMILY" "$MODEL" "$(cfg_tag_for "$REL")") || cfg=''
     st=$(preset_state "$FAMILY" "$MODEL" "${cfg:-/nonexistent}" "$RCTX")
     case $st in ok) ;; ok-pending-config) noconfig=$((noconfig + 1)) ;; *) missing=$((missing + 1)) ;; esac
     printf '%02d  %-30s %-37s %s\n' $((i + 1)) "${MODEL}$(cfg_tag_for "$REL")" \
       "$(basename "$(preset_file "$FAMILY" "$MODEL" "$RCTX")")" "$st"
   done
-  printf '\n%d row(s) missing a preset, %d with no run config yet (preset checked); %d checked\n' \
-    "$missing" "${noconfig:-0}" "${#ENTRIES[@]}"
+  printf '\n%d row(s) missing a preset, %d with no run config yet (preset checked), %d hidden by this engine; %d checked\n' \
+    "$missing" "${noconfig:-0}" "$nhidden" "${#ENTRIES[@]}"
   exit $((missing > 0))
 fi
 
@@ -1081,6 +1140,13 @@ if [ "$DRY" -eq 1 ]; then
   printf '\n'
   [ "$STATE" = ready ] || printf '   (state: %s — not runnable yet)\n' "${STATE^^}"
   exit 0
+fi
+
+why=${ENGINE_HIDDEN[$(lower "$MODEL")]:-}
+if [ -n "$why" ]; then
+  printf '%s: %s %s is not offered by this engine here: %s\n' "$PROG" "$FAMILY" "$MODEL" "$why" >&2
+  printf '       the row stays in --list as HIDDEN (the download and the reason stay visible); pick another build\n' >&2
+  exit 2
 fi
 
 if [ "$STATE" != ready ]; then

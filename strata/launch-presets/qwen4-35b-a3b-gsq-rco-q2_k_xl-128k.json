@@ -8,5 +8,14 @@
  "tune": "skip",
  "custom_label": "estimate: engine refuses this build on sm_89; flags copied from GSQ-RCO-IQ2_S",
  "created": null,
- "last_used": null
+ "last_used": null,
+ "extra": {
+  "--expert-cache": "auto",
+  "--prefill": "4096",
+  "--vram-reserve-mib": "512",
+  "--kv": "int8",
+  "--spec": "2",
+  "--kv-resident": "32768",
+  "--suffix-draft": "0"
+ }
 }

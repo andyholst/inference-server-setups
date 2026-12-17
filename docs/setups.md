@@ -53,3 +53,11 @@ menu rows 01-31 (128K) and 32-62 (same builds, 256K). Each Hermes home gets that
 (`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
 on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
 `<id>-256k` answers 404.
+
+**Where a preset's flags come from.** The `extra` block of every preset is the engine-written run config's own
+argument list (paths and context stripped), so a preset starts the build the way the installed engine sets it up:
+58 of the 62 presets carry their own build's config verbatim. The two `Q2_K_XL` builds have no config on this card
+by design — the engine's table refuses them here (`gsq_hidden`, Intel-Arc-only expert types for now) — so their
+presets (2 builds × 2 contexts) carry the block of the build they are based on: `GSQ-RCO-Q2_K_XL` ← `GSQ-RCO-IQ2_S`,
+`UkisAI-GSQ-RCO-Q2_K_XL` ← `UkisAI-GSQ-RCO-IQ2_S`. A build with neither a config nor a base is the one thing the
+repo will not invent: its row prints `ok-pending-config`/`HIDDEN` instead of a preset nothing was measured for.

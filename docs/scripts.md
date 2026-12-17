@@ -110,6 +110,7 @@ entry with `-256k` / `--context 262144`. With no model it opens the picker (fzf,
 | `PARTIAL` | the file is there but truncated | no |
 | `DOWNLOADING` | the folder exists, the file does not (or a resume marker is live) | no |
 | `ABSENT` | no folder at all | no |
+| `HIDDEN` | the weights are here, but the installed engine's own table refuses the build on this card (`gsq_hidden`: on NVIDIA the two `Q2_K_XL` builds are Intel-Arc-only for now); the row stays visible with the engine's reason under the list, the picker leaves it out, and `strata-serve <row>` refuses with that sentence | no |
 
 Exit codes: `0` served/printed, `1` refused (missing or partial weights, port already serving another model),
 `2` bad usage, `9` malformed `ENTRIES` row.

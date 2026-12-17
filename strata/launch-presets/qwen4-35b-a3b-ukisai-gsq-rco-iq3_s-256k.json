@@ -19,7 +19,8 @@
   "--prefill": "4096",
   "--vram-reserve-mib": "512",
   "--kv": "int8",
-  "--spec": "2"
+  "--spec": "2",
+  "--kv-resident": "32768"
  },
  "family": "qwen4-35b-a3b",
  "gpu_roles": null,
