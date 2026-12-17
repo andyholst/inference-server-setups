@@ -92,8 +92,7 @@ ENTRIES=(
   "qwen4-35b-a3b|GSQ-RCO-IQ3_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf||IQ3_S 16.6 GB"
   "qwen4-35b-a3b|GSQ-RCO-IQ3_XXS-abliterated|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_xxs-abliterated|Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf||IQ3_XXS abliterated 15.5 GB"
   "qwen4-35b-a3b|GSQ-RCO-IQ2_S-abliterated|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq2_s-abliterated|Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf||IQ2_S abliterated 13.4 GB"
-  "qwen4-35b-a3b|GSQ-RCO-IQ3_S-abliterated|gguf|qwen4/qwen4-35b-a3b/gsq-rco-iq3_s-abliterated|Qwen4-35B-A3B-GSQ-RCO-IQ3_S-abliterated-00001-of-00002.gguf||IQ3_S abliterated 16.6 GB"
-  # the 2026-12-16 K-quant set (Strata 0.2.32): one row each, at both contexts like every other build
+  # the 2026-12-16 K-quant set (Strata 0.2.32, setup.py KQ_BUILDS): one row each, at both contexts like every other build
   "qwen4-35b-a3b|GSQ-RCO-Q3_K|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q3_k|Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf||Q3_K 16.6 GB"
   "qwen4-35b-a3b|GSQ-RCO-Q3_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q3_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q3_K_XL-00001-of-00002.gguf||Q3_K_XL 18.8 GB"
   "qwen4-35b-a3b|GSQ-RCO-Q3_K_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q3_k_xxs|Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf||Q3_K_XXS 14.5 GB"
@@ -127,9 +126,10 @@ ENTRIES=(
   # own update (.v2-old + .v3-update) is what replaces it.
 )
 
-# The list above is the set of served models; each one is listed twice, at 128K
+# The list above is the set of served models (31 builds, exactly the ones setup.py
+# offers: 24 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next); each one is listed twice, at 128K
 # (131072, the context every model has always served at) and at 256K (262144).
-# Keeping the 128K rows first preserves their numbers (01..25) and the 256K rows
+# Keeping the 128K rows first preserves their numbers (01..31) and the 256K rows
 # follow in the same order, so both contexts exist side by side for every model.
 BASE_ENTRIES=("${ENTRIES[@]}")
 ENTRIES=()

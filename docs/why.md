@@ -55,7 +55,7 @@ Because the artifact is the **configuration**, and the configuration is where th
 
 | Piece | What it is for |
 |---|---|
-| `strata/launch-presets/` (54) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
+| `strata/launch-presets/` (62) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
 | `strata/model-configs/` | the installed run configs, carrying the sampling block and loop guards per build |
 | `scripts/strata-serve` | list what is on disk with a state (`READY`/`PARTIAL`/`ABSENT`), write a run config, serve, verify, tune, keep presets current |
 | `models/fetch-*.sh` + `DOWNLOAD-COMMANDS.md` | complete, resumable, revision-pinned downloads with the shared-table dedupe |

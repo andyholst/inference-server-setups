@@ -22,7 +22,7 @@ and what each quant/tier name means: [docs/why.md](docs/why.md) and [docs/setups
 
 ## What it gives you
 
-- **A menu of ready builds** from `~/models` at 128K and 256K — 27 builds × 2 contexts, one picker row each.
+- **A menu of ready builds** from `~/models` at 128K and 256K — 31 builds × 2 contexts, one picker row each.
 - **`strata-serve`** — lists what is on disk, writes a model's run config, serves it on `:8080`, verifies it, tunes it.
 - **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling block
   and loop guards that keep long agentic replies from degenerating.
@@ -62,7 +62,7 @@ codes: [docs/scripts.md](docs/scripts.md).
 
 ```
 strata/
-  launch-presets/*.json                 one preset per build per context (54). Vision off, plus the engine
+  launch-presets/*.json                 one preset per build per context (62). Vision off, plus the engine
                                         flags that build's run config was written with. `strata launch
                                         --preset "<model id> 128K"` looks one up by slug; `strata-serve
                                         --presets` reports any missing or stale for its row.
@@ -234,7 +234,7 @@ for a truncated file. None of those blocks `apply.sh` — the id appears in the 
 
 `~/bin/strata-serve` (kept here as `scripts/strata-serve`) is the non-TUI counterpart of `strata launch`: it lists
 the builds in `~/models` and, for the one picked, writes that model's run config and starts `strata serve --profile`.
-Rows 01-27 are the builds at 128K, 28-54 the same builds at 256K; what each row is made of:
+Rows 01-31 are the builds at 128K, 32-62 the same builds at 256K; what each row is made of:
 [docs/setups.md](docs/setups.md).
 
 ```sh

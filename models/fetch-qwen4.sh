@@ -60,7 +60,9 @@ for n in Q3_K Q3_K_XL Q3_K_XXS Q4_K_S; do
   quant "$Q4/gsq-rco-$lc" x ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF "Qwen4-35B-A3B-GSQ-RCO-$n-00001-of-00002.gguf" --revision $ISTA
   link "$Q4/gsq-rco-$lc" $PLE_Q8
 done
-# the refusal-free (abliterated) GSQ-RCO builds the engine lists
+# the refusal-free (abliterated) GSQ-RCO builds the engine lists (setup.py ABL_BUILDS:
+# IQ3_XXS and IQ2_S; SC117's IQ3_S re-quant has no build id in the engine, so it is
+# not fetched here)
 echo "== GSQ-RCO-IQ3_XXS-abliterated"; quant "$Q4/gsq-rco-iq3_xxs-abliterated" x SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf --revision $ABL; link "$Q4/gsq-rco-iq3_xxs-abliterated" $PLE_Q8
 echo "== GSQ-RCO-IQ2_S-abliterated"; quant "$Q4/gsq-rco-iq2_s-abliterated" x SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf --revision $ABL; link "$Q4/gsq-rco-iq2_s-abliterated" $PLE_Q8
 # UkisAI's Swift fine-tune of the same GSQ-RCO builds

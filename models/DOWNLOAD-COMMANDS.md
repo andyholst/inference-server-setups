@@ -87,11 +87,11 @@ Q=$Q4/gsq-rco-q4_k_s;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-Q4_K_S
 A=6e9fe5b00021fe8b28d062e8467598b855819dc0; R=SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
 Q=$Q4/gsq-rco-iq3_xxs-abliterated; mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 Q=$Q4/gsq-rco-iq2_s-abliterated;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf   --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
-Q=$Q4/gsq-rco-iq3_s-abliterated;   mkdir -p $Q; hf download $R Qwen4-35B-A3B-GSQ-RCO-IQ3_S-abliterated-00001-of-00002.gguf   --revision $A --local-dir $Q; link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
 ```
-15.5 / 13.4 / 16.6 GB — the same GSQ-RCO quants with the refusal direction removed. One HF file per
-quant (the second shard is the shared 40.96 GB PLE table), so only shard 1 is fetched. IQ3_S was added
-2026-12-16; the revision below that date does not have it.
+15.5 / 13.4 GB — the same GSQ-RCO quants with the refusal direction removed. One HF file per
+quant (the second shard is the shared 40.96 GB PLE table), so only shard 1 is fetched. The repo also
+publishes an IQ3_S (16.6 GB) re-quant, but `setup.py` ABL_BUILDS names only these two, so nothing here
+fetches it: the engine would refuse to set it up.
 
 ## Qwen4 — UkisAI Swift fine-tune of the GSQ-RCO builds (rev e7d39139c8de44ba535ae9b10c56bfa34870f160)
 ```sh

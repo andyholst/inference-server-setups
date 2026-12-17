@@ -264,8 +264,10 @@ EOF
        "Qwen4-35B-A3B-GSQ-RCO-$name-00001-of-00002.gguf"
     link_q4 "$q" "$PLE_Q8"
   done
-  # SC117's refusal-free (abliterated) GSQ-RCO builds the engine lists
-  for name in IQ3_XXS IQ2_S IQ3_S; do
+  # SC117's refusal-free (abliterated) GSQ-RCO builds: the engine's ABL_BUILDS are
+  # exactly these two (IQ3_XXS, IQ2_S); the repo also publishes an IQ3_S re-quant but
+  # setup.py has no build id for it, so it is not fetched (nothing could serve it)
+  for name in IQ3_XXS IQ2_S; do
     lc=$(echo "$name" | tr 'A-Z' 'a-z')
     q=$Q4/gsq-rco-$lc-abliterated
     f="Qwen4-35B-A3B-GSQ-RCO-$name-abliterated-00001-of-00002.gguf"

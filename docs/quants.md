@@ -18,6 +18,10 @@ holds the hot experts; the rest lives in RAM and is computed by the CPU.
 | `GSQ-RCO-Q2_K_XL` | 14.5 | ISTA 2-bit K-quant mix | a bit more quality than IQ2_S |
 | `GSQ-RCO-IQ3_XXS` | 15.5 | ISTA 3-bit i-quant | the balanced GGUF choice |
 | `GSQ-RCO-IQ3_S` | 16.6 | ISTA 3.5-bit i-quant, closest to the full model | quality over speed |
+| `GSQ-RCO-Q3_K_XXS` | 14.5 | ISTA K-quant, 3.0 bpw (Strata 0.2.32+) | small K-quant, 16 GiB cards |
+| `GSQ-RCO-Q3_K` | 16.6 | ISTA K-quant, 3.5 bpw (Strata 0.2.32+) | size/quality balance, 16-24 GiB |
+| `GSQ-RCO-Q3_K_XL` | 18.8 | ISTA K-quant, 4.0 bpw (Strata 0.2.32+) | higher quality, 24 GiB cards |
+| `GSQ-RCO-Q4_K_S` | 20.9 | ISTA K-quant, 4.5 bpw (Strata 0.2.32+) | best ISTA quality, 24 GiB+ |
 | `UD-Q4_K_XL` | 24.7 | Unsloth dynamic 4-bit, K-quant experts | the measured daily driver (295.6 tok/s with MTP) |
 | `UD-Q4_K_M` | 23.7 | Unsloth dynamic 4-bit, medium | ~1 GB smaller than Q4_K_XL |
 | `UD-IQ4_XS` | 20.5 | Unsloth dynamic ~4-bit i-quant | between IQ3_S and Q4_K_XL in quality |

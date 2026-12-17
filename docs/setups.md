@@ -48,8 +48,8 @@ shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`
 Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
 [benchmarks.md](benchmarks.md).
 
-Every build is served at **two contexts** — 128K (131072) and 256K (262144): 27 builds × 2 = 54 launch presets,
-menu rows 01-27 (128K) and 28-54 (same builds, 256K). Each Hermes home gets that menu as two provider rows
+Every build is served at **two contexts** — 128K (131072) and 256K (262144): 31 builds × 2 = 62 launch presets,
+menu rows 01-31 (128K) and 32-62 (same builds, 256K). Each Hermes home gets that menu as two provider rows
 (`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
 on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
 `<id>-256k` answers 404.
