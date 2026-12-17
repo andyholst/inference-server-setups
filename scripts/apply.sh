@@ -52,42 +52,49 @@ DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fet
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 # ── what the server will accept on this host ─────────────────────────────────
-# The model ids the server will accept on THIS host: the family-model ids the launch presets
-# name, minus the builds the installed engine's own table hides here. gsq_hidden() refuses a
-# GSQ-RCO build whose expert types this engine/backend has no kernels for (on this NVIDIA card:
-# GSQ-RCO-Q2_K_XL and UkisAI-GSQ-RCO-Q2_K_XL, which the engine offers on Intel Arc only), so a
-# provider listing them would only offer a launch that cannot start. The set comes from the
-# engine that is installed and from the presets that are installed, never from a hardcoded name:
-# a later engine that grows the kernels puts those ids back with no edit here. No engine found:
-# every preset id is used and the caller still gets a complete menu.
+# The ids a client may name, spelled exactly as /v1/models reports them: the engine's FAMILY NAME
+# for the preset's family key, then "-", then the build. The family name is not always the CLI key
+# (`--family unsloth` serves `qwen3.8-flash-next-unsloth-ud-iq1_m`, `--family qwen4-35b-a3b`
+# serves `qwen4-35b-a3b-ud-iq3_xxs`), which is why the prefix is read from the installed engine's
+# tables instead of being built from the preset's family field.
+# Then the builds the same engine refuses here are dropped: gsq_hidden() rejects a GSQ-RCO build
+# whose expert types this engine/backend has no kernels for (on this NVIDIA card GSQ-RCO-Q2_K_XL
+# and UkisAI-GSQ-RCO-Q2_K_XL are Intel-Arc-only), so listing one would only offer a launch that
+# cannot start. No engine found: the preset ids are used as they are, and the check still runs.
 served_ids() {
-  ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
-        done | sort -u)
   ctl=$(python3 -c 'import json, os
 p = os.path.expanduser("~/.local/share/strata/components/control/active.json")
 try:
     print(os.path.join(os.path.dirname(p), json.load(open(p))["folder"]))
 except Exception:
     print("")' 2>/dev/null) || ctl=
-  [ -n "$ctl" ] && [ -d "$ctl" ] || { printf '%s\n' "$ids"; return 0; }
-  hidden=$(python3 - "$ctl" <<'PY' 2>/dev/null
-import sys
-ctl = sys.argv[1]
-sys.path[:0] = [ctl, ctl + "/strata_control"]
-try:
-    import qwen4_family as q
-except Exception:
-    sys.exit(0)
-for b in q.ALL_BUILDS:
-    if q.gsq_hidden(b):
-        print("qwen4-35b-a3b-" + b.lower())
+  python3 - "$ROOT/strata/launch-presets" "${ctl:-}" <<'PY'
+import glob, json, os, sys
+pres, ctl = sys.argv[1], sys.argv[2]
+pairs = set()
+for f in glob.glob(os.path.join(pres, "*-128k.json")):
+    try:
+        d = json.load(open(f))
+        pairs.add((d["family"], d["model"]))
+    except Exception:
+        continue
+names, hidden = {}, set()
+if ctl and os.path.isdir(ctl):
+    sys.path[:0] = [ctl, ctl + "/strata_control"]
+    try:
+        import setup
+        for table in (setup.FAMILIES, getattr(setup, "QWEN4_FAMILIES", {}), getattr(setup, "INKLING_FAMILIES", {})):
+            for key, d in table.items():
+                names[key.lower()] = str(d.get("name") or key).lower()
+        import qwen4_family as q
+        hidden = {names.get("qwen4-35b-a3b", "qwen4-35b-a3b") + "-" + b.lower() for b in q.ALL_BUILDS if q.gsq_hidden(b)}
+    except Exception:
+        names, hidden = {}, set()
+for fam, model in sorted(pairs):
+    sid = names.get(fam.lower(), fam.lower()) + "-" + model.lower()
+    if sid not in hidden:
+        print(sid)
 PY
-)
-  if [ -z "$hidden" ]; then printf '%s\n' "$ids"; return 0; fi
-  printf '%s\n' "$ids" | awk -v h="$(printf '%s\n' "$hidden" | tr '\n' ' ')" '
-    BEGIN { n = split(h, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 }
-    !skip[$0]'
 }
 
 # --verify: read every home back and compare its two strata provider rows with served_ids().
@@ -126,13 +133,21 @@ print(",".join(sorted(ids)) + "|" + (ctx or ""))' 2>/dev/null) || got='|'
       comm -13 "$TMPVERIFY.want" "$TMPVERIFY.got" | sed 's/^/  unexpected id: /' >&2
       echo "  ids: $(printf '%s\n' "$gids" | tr ',' '\n' | grep -c .)/$(printf '%s\n' "$want" | tr ',' '\n' | grep -c .)" >&2
     done
+    # the default is the id the first turn names: it has to be one of those ids, or the provider
+    # row cannot route it and the first request fails on a model the menu offered
+    vdefault=$(hermes $vflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
+    case ",$want," in
+      *",$vdefault,"*) ;;
+      *) bad=$((bad + 1))
+         echo "MISMATCH ${vp:-default} model.default=${vdefault:-unset} is not one of the ids its providers list" >&2 ;;
+    esac
   done
   rm -f "$TMPVERIFY.want" "$TMPVERIFY.got"
   if [ "$bad" = 0 ]; then
-    echo "verify: $n provider row(s) across the homes carry the $(printf '%s\n' "$want" | tr ',' '\n' | grep -c .) ids the presets and the installed engine offer"
+    echo "verify: $n provider row(s) across the homes carry the $(printf '%s\n' "$want" | tr ',' '\n' | grep -c .) ids the presets and the installed engine offer, and every home defaults to one of them"
     return 0
   fi
-  echo "verify: $bad of $n provider row(s) do not match the presets/engine" >&2
+  echo "verify: $bad of $n check(s) do not match the presets/engine" >&2
   return 1
 }
 TMPVERIFY=$(mktemp -d)/verify

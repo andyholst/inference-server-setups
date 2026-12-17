@@ -282,7 +282,7 @@ providers:
     discover_models: false
     models:                     # exactly the ids /v1/models reports
       qwen4-35b-a3b-gsq-rco-iq2_s: {context_length: 131072}
-      unsloth-ud-iq1_m: {context_length: 131072}
+      qwen3.8-flash-next-unsloth-ud-iq1_m: {context_length: 131072}
   strata-256k:                  # the SAME ids at 262144, base_url spelled localhost
     base_url: http://localhost:8080/v1
     context_length: 262144
