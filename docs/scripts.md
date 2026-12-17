@@ -22,12 +22,14 @@ form of what is below.
 ./scripts/apply.sh            # presets + model configs + wrapper + fetch scripts
 ./scripts/apply.sh --hermes   # ... and both providers, both aliases, the served default, in every home
 ./scripts/apply.sh --dry-run  # print what would be written, write nothing
+./scripts/apply.sh --verify   # read every home back: do both provider rows match the presets/engine?
 ```
 
 | Flag | Effect |
 |---|---|
 | `--dry-run`, `-n` | report only |
 | `--hermes` | also write `providers.strata` / `providers.strata-256k`, the two route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
+| `--verify` | change nothing; read `providers.strata` and `providers.strata-256k` back from every home and fail (exit 1, naming the missing/unexpected id) unless both carry exactly the ids `served_ids` returns: the preset ids minus the builds the installed engine's `gsq_hidden` refuses on this host |
 
 What it writes, and from where:
 

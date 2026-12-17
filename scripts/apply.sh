@@ -35,6 +35,7 @@ for arg in "$@"; do
     --dry-run|-n) DRY=1 ;;
     --hermes) HERMES=1 ;;
     --hermes-mlx) HERMES=1; HERMES_MLX=1; HERMES_ONLY_MLX=1 ;;
+    --verify) VERIFY=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +50,100 @@ BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
 DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-selfforge.sh"
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
+
+# ── what the server will accept on this host ─────────────────────────────────
+# The model ids the server will accept on THIS host: the family-model ids the launch presets
+# name, minus the builds the installed engine's own table hides here. gsq_hidden() refuses a
+# GSQ-RCO build whose expert types this engine/backend has no kernels for (on this NVIDIA card:
+# GSQ-RCO-Q2_K_XL and UkisAI-GSQ-RCO-Q2_K_XL, which the engine offers on Intel Arc only), so a
+# provider listing them would only offer a launch that cannot start. The set comes from the
+# engine that is installed and from the presets that are installed, never from a hardcoded name:
+# a later engine that grows the kernels puts those ids back with no edit here. No engine found:
+# every preset id is used and the caller still gets a complete menu.
+served_ids() {
+  ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
+        done | sort -u)
+  ctl=$(python3 -c 'import json, os
+p = os.path.expanduser("~/.local/share/strata/components/control/active.json")
+try:
+    print(os.path.join(os.path.dirname(p), json.load(open(p))["folder"]))
+except Exception:
+    print("")' 2>/dev/null) || ctl=
+  [ -n "$ctl" ] && [ -d "$ctl" ] || { printf '%s\n' "$ids"; return 0; }
+  hidden=$(python3 - "$ctl" <<'PY' 2>/dev/null
+import sys
+ctl = sys.argv[1]
+sys.path[:0] = [ctl, ctl + "/strata_control"]
+try:
+    import qwen4_family as q
+except Exception:
+    sys.exit(0)
+for b in q.ALL_BUILDS:
+    if q.gsq_hidden(b):
+        print("qwen4-35b-a3b-" + b.lower())
+PY
+)
+  if [ -z "$hidden" ]; then printf '%s\n' "$ids"; return 0; fi
+  printf '%s\n' "$ids" | awk -v h="$(printf '%s\n' "$hidden" | tr '\n' ' ')" '
+    BEGIN { n = split(h, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 }
+    !skip[$0]'
+}
+
+# --verify: read every home back and compare its two strata provider rows with served_ids().
+# This is the check that was missing when a provider could sit at an older build list: the ids
+# and the context_length must match what the presets and the installed engine offer right now.
+verify_providers() {
+  want=$(served_ids | sort | paste -sd, -)
+  bad=0 n=0
+  for vp in "" $PROFILES; do
+    vflag=""; [ -n "$vp" ] && vflag="-p $vp"
+    for pair in strata:131072 strata-256k:262144; do
+      pname=${pair%%:*}; pctx=${pair##*:}
+      got=$(hermes $vflag config get "providers.$pname" 2>/dev/null | python3 -c '
+import re, sys
+ids, ctx, inm = [], None, False
+for ln in sys.stdin.read().splitlines():
+    if ctx is None and ln.startswith("context_length:"):
+        ctx = ln.split(":", 1)[1].strip()
+    if ln.rstrip() == "models:":
+        inm = True; continue
+    if inm:
+        m = re.match(r"^  ([A-Za-z0-9_.\-]+):$", ln)
+        if m:
+            ids.append(m.group(1)); continue
+        if ln and not ln.startswith("  "):
+            inm = False
+print(",".join(sorted(ids)) + "|" + (ctx or ""))' 2>/dev/null) || got='|'
+      n=$((n + 1))
+      if [ "$got" = "$want|$pctx" ]; then continue; fi
+      bad=$((bad + 1))
+      gids=${got%%|*}; gctx=${got##*|}
+      echo "MISMATCH ${vp:-default} providers.$pname: context_length=${gctx:-unset} (want $pctx)," >&2
+      printf '%s\n' "$want" | tr ',' '\n' | sort -u > "$TMPVERIFY.want"
+      printf '%s\n' "$gids" | tr ',' '\n' | sort -u > "$TMPVERIFY.got"
+      comm -23 "$TMPVERIFY.want" "$TMPVERIFY.got" | sed 's/^/  missing id: /' >&2
+      comm -13 "$TMPVERIFY.want" "$TMPVERIFY.got" | sed 's/^/  unexpected id: /' >&2
+      echo "  ids: $(printf '%s\n' "$gids" | tr ',' '\n' | grep -c .)/$(printf '%s\n' "$want" | tr ',' '\n' | grep -c .)" >&2
+    done
+  done
+  rm -f "$TMPVERIFY.want" "$TMPVERIFY.got"
+  if [ "$bad" = 0 ]; then
+    echo "verify: $n provider row(s) across the homes carry the $(printf '%s\n' "$want" | tr ',' '\n' | grep -c .) ids the presets and the installed engine offer"
+    return 0
+  fi
+  echo "verify: $bad of $n provider row(s) do not match the presets/engine" >&2
+  return 1
+}
+TMPVERIFY=$(mktemp -d)/verify
+mkdir -p "$(dirname "$TMPVERIFY")"
+
+# --verify changes nothing: read the homes back and say whether each provider row still carries
+# the ids and the context the presets and the installed engine offer.
+if [ "${VERIFY:-0}" = 1 ]; then
+  verify_providers
+  exit $?
+fi
 
 copy() {   # copy <source> <target-dir>
   src=$1; dir=$2
@@ -279,9 +374,7 @@ set_provider() {   # set_provider <profile flag or ""> <provider name> <context>
     pmodel=$(hermes $pflag config get model.default 2>/dev/null | tail -n 1 | tr -d '"' | tr -d ' ')
     [ -n "$pmodel" ] || pmodel=$DEFAULT_MODEL
   fi
-  ids=$(cd "$ROOT/strata/launch-presets" && for f in *-128k.json; do
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["family"]+"-"+d["model"].lower())' "$f"
-        done | grep -v q2_k_xl | sort -u)
+  ids=$(served_ids)
   n=$(printf '%s\n' "$ids" | grep -c .)
   if [ "$DRY" = 1 ]; then
     echo "hermes $pflag config set providers.$pname (name, base_url $purl, key_env, api_mode, context_length $pctx, $n model ids as strata serve spells them)"

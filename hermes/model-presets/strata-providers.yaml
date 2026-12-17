@@ -54,6 +54,14 @@ providers:
         context_length: 131072
       qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
         context_length: 131072
+      qwen4-35b-a3b-gsq-rco-q3_k:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-q3_k_xl:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-q3_k_xxs:
+        context_length: 131072
+      qwen4-35b-a3b-gsq-rco-q4_k_s:
+        context_length: 131072
       qwen4-35b-a3b-ud-iq3_xxs:
         context_length: 131072
       qwen4-35b-a3b-ud-iq4_xs:
@@ -112,6 +120,14 @@ providers:
       qwen4-35b-a3b-gsq-rco-iq3_xxs:
         context_length: 262144
       qwen4-35b-a3b-gsq-rco-iq3_xxs-abliterated:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-q3_k:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-q3_k_xl:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-q3_k_xxs:
+        context_length: 262144
+      qwen4-35b-a3b-gsq-rco-q4_k_s:
         context_length: 262144
       qwen4-35b-a3b-ud-iq3_xxs:
         context_length: 262144

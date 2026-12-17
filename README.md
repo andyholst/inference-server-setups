@@ -44,6 +44,8 @@ git clone https://github.com/andyholst/inference-server-setups && cd inference-s
 ./scripts/apply.sh --dry-run     # what would land where
 ./scripts/apply.sh --hermes      # presets + run configs + strata-serve (~/bin) + fetch scripts (~/models)
                                  # + both providers in every Hermes home
+./scripts/apply.sh --verify      # read every home back: both provider rows must carry the ids the
+                                 # presets and the installed engine offer (exit 1 when one does not)
 
 strata-serve --list              # what is on disk: READY rows are runnable, ABSENT ones need a download
 strata-serve                     # picker: writes that build's run config and serves it on :8080
