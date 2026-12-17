@@ -61,7 +61,7 @@ entry with `-256k` / `--context 262144`. With no model it opens the picker (fzf,
 | Flag | What it does |
 |---|---|
 | `-l`, `--list` | every model at 128K and 256K with its state, quant/size, GGUF vs `.strata`, whether a run config exists, and its folder |
-| `--presets` | per row: is its 128K/256K launch preset there, current (`ok`), missing or `stale:<ctx>` |
+| `--presets` | per row: is its 128K/256K launch preset there, current (`ok`), `ok-pending-config` (preset checked and right, run config not written yet), `missing`, `stale:<ctx>` or `wrong-model`; exits 1 when any row is red |
 | `--print-config <model>` | print the run config path and exit |
 | `--setup-only <model>` | run `strata install` for that row (verifies shards, cuts the pack) and **write the launch preset**, then stop — no server |
 | `-n`, `--dry-run` | print the `strata install` and `strata serve` commands, run neither |
