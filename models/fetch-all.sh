@@ -5,11 +5,16 @@
 #   Qwen4 Strata     ~/models/qwen4/qwen4-35b-a3b-strata/<tier>/      + shared/
 #   Inkling-2-Mini   ~/models/inkling/inkling-2-mini/<build>/         + shared/
 #   Qwen3.8-Flash-Next ~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/ + shared/
+#   Swift 1.5        ~/models/flashnext/swift-1.5/<build>/            + shared/
+#   Ornith-1.5-35B-A3B ~/models/ornith/ornith-1.5-35b-a3b/<build>/    + shared/
 #
-#   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, and of Qwen3.8-Flash-Next ONLY Unsloth's
-#   UD-IQ1_M + UD-Q2_0 (v3.1). The engine's tables list more families and sizes
-#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES in setup.py) — none of them is
-#   fetched here. FLASH_QUANTS narrows the two Flash-Next builds.
+#   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, Unsloth's UD-IQ1_M + UD-Q2_0 (v3.1) of
+#   Qwen3.8-Flash-Next, the Swift 1.5 fine-tune of the same model (IQ2_XS,
+#   IQ3_XXS, IQ3_S — setup.py lists Q2_0 under qwen only), and Ornith-1.5-35B-A3B
+#   (Q4_K_M, Q5_K_M, Q6_K, Q8_0). setup.py's tables list more families and sizes
+#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES / OWN_PATH_FAMILIES) — none of
+#   the rest is fetched here. FLASH_QUANTS narrows the two Unsloth builds;
+#   SWIFT_QUANTS / ORNITH_QUANTS narrow theirs.
 #
 #   Flash-Next: each build is 3 shards, and shard 3 is the n-gram (PLE) table —
 #   the same file (same sha256) in both builds, so it lands once in shared/ and
@@ -34,6 +39,8 @@
 #   ./fetch-all.sh --only strata    only the .strata engine builds
 #   ./fetch-all.sh --only inkling   only Inkling-2-Mini
 #   ./fetch-all.sh --only flashnext only Qwen3.8-Flash-Next (UD-IQ1_M + UD-Q2_0)
+#   ./fetch-all.sh --only swift     only Swift 1.5 (IQ2_XS, IQ3_XXS, IQ3_S)
+#   ./fetch-all.sh --only ornith    only Ornith-1.5-35B-A3B (Q4_K_M..Q8_0)
 #   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:
@@ -52,7 +59,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case $ONLY in ''|qwen4|strata|inkling|flashnext) ;; *) echo "--only must be qwen4, strata, inkling or flashnext" >&2; exit 2 ;; esac
+case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift or ornith" >&2; exit 2 ;; esac
 
 ROOT=${MODELS_DIR:-$HOME/models}
 STATE=$ROOT/.revisions
@@ -60,6 +67,8 @@ Q4=$ROOT/qwen4/qwen4-35b-a3b
 STRATA=$ROOT/qwen4/qwen4-35b-a3b-strata
 INK=$ROOT/inkling/inkling-2-mini
 FN=$ROOT/flashnext/qwen3.8-flash-next
+SWIFT=$ROOT/flashnext/swift-1.5
+ORN=$ROOT/ornith/ornith-1.5-35b-a3b
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 note() { printf '%s\n' "$*"; }
@@ -89,7 +98,9 @@ DF_INK=strata-engine/Inkling-2-Mini-DFlash2
 ISTA_INK=ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF
 UNS_INK=unsloth/Inkling-2-Mini-GGUF
 FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS")
+SW_FN=ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF
+ORN_REPO=ornith-ai/Ornith-1.5-35B-A3B-GGUF
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   3260a77d6f04ad2a5b227b1915b6a1d148140fad
@@ -102,6 +113,8 @@ FALLBACK=(
   f0da1097633dd7c2f5733e4077cff861be122245
   8078d149286eec7193795413b9e0643da6d11fa1
   f5d175de2cf7f720d45d6064019a81fcf056e986
+  99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d
+  12393612fd4f730ff5aadc23e9b8f9648aa49ceb
 )
 
 declare -A SHA
@@ -584,11 +597,72 @@ flashnext() {
   done
 }
 
+# ── Swift 1.5 (Qwen3.8-Flash-Next fine-tune): IQ2_XS, IQ3_XXS, IQ3_S ─────────
+# setup.py FAMILIES["swift"]: two shards per size at the repo root, the same
+# template as qwen (00001-of-00002 carries the header and n-gram table, and is
+# the file the run config's --native and --ple-gguf both point at); one
+# mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf shared by all three sizes. Q2_0 is
+# not offered for swift (setup.py lists it under qwen only). The upstream repo's
+# newer IQ3_S_G8 is not a build setup.py names, so it is not fetched.
+swift() {
+  local dir=$SWIFT/shared q lc qd p f mm i
+  local quants=${SWIFT_QUANTS:-IQ2_XS IQ3_XXS IQ3_S}
+  mm=mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  if has_file "$SW_FN" "$mm"; then
+    dl "swift shared: $mm" "$dir" "$SW_FN" "$mm"
+  else
+    warn "$SW_FN no longer ships $mm - vision left out"
+  fi
+  for q in $quants; do
+    lc=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+    qd=$SWIFT/$lc
+    mapfile -t p < <(names_of "$SW_FN" | grep -E "^Swift-Qwen3[.]8-Flash-Next-GSQ-RCO-${q}-[0-9]+-of-[0-9]+[.]gguf$" | sort)
+    if [ ${#p[@]} -eq 0 ]; then warn "$SW_FN has no $q shards - skipped"; continue; fi
+    [ "$MODE" = check ] || mkdir -p "$qd"
+    i=0
+    for f in "${p[@]}"; do
+      i=$((i+1))
+      dl "swift $lc (shard $i/${#p[@]})" "$qd" "$SW_FN" "$f"
+    done
+    [ "$MODE" = check ] && continue
+    [ -e "$dir/$mm" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/$mm")" "$qd/$mm"
+  done
+}
+
+# ── Ornith-1.5-35B-A3B (own path, qwen35moe): Q4_K_M, Q5_K_M, Q6_K, Q8_0 ────
+# setup.py OWN_PATH_FAMILIES["ornith"]: one GGUF per size, no pack; the first
+# install cuts its tokenizer from the file. mmproj-Ornith-1.5-35B-BF16.gguf is
+# the shared picture reader (vision is off in every served row).
+ornith() {
+  local dir=$ORN/shared q lc qd f mm
+  local quants=${ORNITH_QUANTS:-Q4_K_M Q5_K_M Q6_K Q8_0}
+  mm=mmproj-Ornith-1.5-35B-BF16.gguf
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  if has_file "$ORN_REPO" "$mm"; then
+    dl "ornith shared: $mm" "$dir" "$ORN_REPO" "$mm"
+  else
+    warn "$ORN_REPO no longer ships $mm - vision left out"
+  fi
+  for q in $quants; do
+    lc=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+    qd=$ORN/$lc
+    f=Ornith-1.5-35B-$q.gguf
+    has_file "$ORN_REPO" "$f" || { warn "$ORN_REPO no longer ships $f"; continue; }
+    [ "$MODE" = check ] || mkdir -p "$qd"
+    dl "ornith $lc" "$qd" "$ORN_REPO" "$f"
+    [ "$MODE" = check ] && continue
+    [ -e "$dir/$mm" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/$mm")" "$qd/$mm"
+  done
+}
+
 # ── run ──────────────────────────────────────────────────────────────────────
 run_qwen4()  { qwen4_shared; qwen4_quants; }
 run_strata() { qwen4_strata; }
 run_ink()    { inkling; }
 run_fn()     { flashnext; }
+run_swift()  { swift; }
+run_ornith() { ornith; }
 
 note ""
 case $ONLY in
@@ -596,7 +670,9 @@ case $ONLY in
   strata)  run_strata ;;
   inkling) run_ink ;;
   flashnext) run_fn ;;
-  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn ;;
+  swift)   run_swift ;;
+  ornith)  run_ornith ;;
+  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith ;;
 esac
 
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
@@ -612,7 +688,7 @@ if [ "$MODE" != check ]; then
     while IFS= read -r -d '' f; do
       find "$d" -maxdepth 1 -type f -newer "$f" -print -quit 2>/dev/null | grep -q . && rm -f "$f"
     done < <(find "$md" -name '*.incomplete' -print0 2>/dev/null)
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
 fi
 for e in "${EXPECT[@]}"; do
   IFS='|' read -r repo rp lp <<< "$e"
@@ -636,7 +712,7 @@ if [ "$MODE" != check ]; then
     else
       warn "broken symlink: ${l#$ROOT/} -> ${t:-?}"; BAD=$((BAD+1))
     fi
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" -type l 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" -type l 2>/dev/null)
 fi
 
 [ "$MODE" = fetch ] && cp "$TMP/revisions" "$STATE"
@@ -652,4 +728,4 @@ if [ "$FAIL" -gt 0 ] || [ "$BAD" -gt 0 ]; then
   exit 1
 fi
 note "=== done — all files present, current, and verified against the resolved revisions"
-du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" 2>/dev/null
+du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" 2>/dev/null

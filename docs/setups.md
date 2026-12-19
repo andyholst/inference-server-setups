@@ -5,15 +5,17 @@ instructions — the README covers how to use them.
 
 ## The models, and what each is for
 
-Three families are wired here. All three are MoE models (a token touches a few billion of the parameters), all three
-are served at 128K and 256K, and all three fit this box only because Strata keeps the experts in RAM and the n-gram
+Five families are wired here. All five are MoE models (a token touches a few billion of the parameters), all five
+are served at 128K and 256K, and all five fit this box only because Strata keeps the experts in RAM and the n-gram
 tables on SSD (see [why.md](why.md)).
 
 | Family | Size | Why it is here | Best for |
 |---|---|---|---|
 | **Qwen3.8-Flash-Next** | 125B total / 6B active per token, 48 layers × 512 experts, plus a 51B n-gram embedding | the strongest thing that runs on a 16 GiB card; long context and vision in one model | long agentic sessions (128K-256K of real prompt), code and analysis where quality matters more than speed; it is the slowest of the three here (~68 tok/s decode, 470 tok/s prefill measured) |
+| **Swift 1.5** | UkisAI's fine-tune of Qwen3.8-Flash-Next (three GSQ-RCO sizes) | the same 125B-class architecture with shorter thinking; a separate `swift` family in `setup.py` | the Flash-Next lane when shorter reasoning is wanted; IQ2_XS/IQ3_XXS/IQ3_S |
 | **Qwen4-35B-A3B** | 35B total / ~3B active | the daily driver: fastest measured build (295.6 tok/s with the MTP drafter), vision, and `.strata` tiers that fit a 16 GiB card alone | interactive work, tool loops, anything where latency matters; the tiers (Compact 15.3 GB, Balanced 24.9 GB, Ultra 28.1 GB) trade quality for VRAM/RAM |
 | **Inkling-2-Mini** | small MoE, ~10-20 GB per build | the cheapest complete model in the menu; native `.strata` packs plus a DFlash2 draft head | quick checks, small RAM budgets, a second opinion; the 10.5 GB SQ-10 fits where nothing else does |
+| **Ornith-1.5-35B-A3B** | 35B total / 3B active MoE (`qwen35moe`), 21.7-37.8 GB per build | Ornith AI's own 35B-A3B family with its own tokenizer; an own-path family in `setup.py` | another 35B-A3B at Q4_K_M/Q5_K_M/Q6_K/Q8_0, on the same engine path as Qwen3.6-35B-A3B |
 
 Published comparisons (not measured here): an RTX 5090 running Qwen3.8-Flash-Next under Strata scored Tier A in an
 independent 2026 benchmark, ~1.5 points behind the same model on a datacenter B300, at ~159 tok/s — the same shape of
@@ -44,20 +46,26 @@ What the variants in the menu mean:
 Also served: Qwen3.8-Flash-Next — Unsloth UD-IQ1_M (39.2 GB) and UD-Q2_0 (41.7 GB), three shards each with one
 shared 28.8 GB n-gram table linked into both. Files: `models/fetch-flashnext.sh`; run configs:
 `strata-serve --setup-only ud-iq1_m` / `ud-q2_0`.
+Swift 1.5 — IQ2_XS (68.0 GB, two shards), IQ3_XXS (75.8 GB), IQ3_S (83.6 GB): `models/fetch-swift.sh`, rows
+`strata-serve --setup-only swift-iq2_xs` and siblings.
+Ornith-1.5-35B-A3B — Q4_K_M (21.7 GB), Q5_K_M (25.3 GB), Q6_K (29.2 GB), Q8_0 (37.8 GB): `models/fetch-ornith.sh`,
+one GGUF per size (no pack; the install cuts the tokenizer from the file).
 
 Measured decode and prefill, the tuning levers behind each preset, and how to measure your own build:
 [benchmarks.md](benchmarks.md).
 
-Every build is served at **two contexts** — 128K (131072) and 256K (262144): 31 builds × 2 = 62 launch presets,
-menu rows 01-31 (128K) and 32-62 (same builds, 256K). Each Hermes home gets that menu as two provider rows
+Every build is served at **two contexts** — 128K (131072) and 256K (262144): 38 builds × 2 = 76 launch presets,
+menu rows 01-38 (128K) and 39-76 (same builds, 256K). Each Hermes home gets that menu as two provider rows
 (`strata`, `strata-256k`, the same model ids) plus two route aliases. A `-256k` marker lives on the alias name and
 on the provider's `context_length`, never in a model id — the server serves one id per build, so an id like
 `<id>-256k` answers 404.
 
 **Where a preset's flags come from.** The `extra` block of every preset is the engine-written run config's own
 argument list (paths and context stripped), so a preset starts the build the way the installed engine sets it up:
-58 of the 62 presets carry their own build's config verbatim. The two `Q2_K_XL` builds have no config on this card
+62 of the 76 presets carry their own build's config verbatim. The two `Q2_K_XL` builds have no config on this card
 by design — the engine's table refuses them here (`gsq_hidden`, Intel-Arc-only expert types for now) — so their
 presets (2 builds × 2 contexts) carry the block of the build they are based on: `GSQ-RCO-Q2_K_XL` ← `GSQ-RCO-IQ2_S`,
-`UkisAI-GSQ-RCO-Q2_K_XL` ← `UkisAI-GSQ-RCO-IQ2_S`. A build with neither a config nor a base is the one thing the
-repo will not invent: its row prints `ok-pending-config`/`HIDDEN` instead of a preset nothing was measured for.
+`UkisAI-GSQ-RCO-Q2_K_XL` ← `UkisAI-GSQ-RCO-IQ2_S`. The other 10 Swift 1.5 / Ornith sizes carry the block of the
+sibling that was installed here (`Swift 1.5 IQ3_XXS/IQ3_S` ← `IQ2_XS`; `Ornith Q4_K_M/Q5_K_M/Q6_K` ← `Q8_0`): the
+extra flags are family-level. A build with neither a config nor a base is the one thing the repo will not invent: its
+row prints `ok-pending-config`/`HIDDEN` instead of a preset nothing was measured for.

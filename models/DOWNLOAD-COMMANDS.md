@@ -1,19 +1,21 @@
 # HF download commands — Strata engine models (nothing is fetched through Strata)
 #
 # The contract around these commands — folder-per-build layout, shared-file links, verification, resume and
-# repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all four parts),
-# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh. Script reference: docs/scripts.md.
+# repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all six parts),
+# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh, fetch-swift.sh, fetch-ornith.sh. Script reference: docs/scripts.md.
 
 Latest HF CLI through uv (resolves 2.7.0, always latest):
 ```sh
 hf() { uvx --from huggingface-hub hf "$@"; }
 ```
 
-Scope: the three families this box runs — **Qwen4-35B-A3B**, **Inkling-2-Mini** and **Qwen3.8-Flash-Next**
-with ONLY Unsloth's UD-IQ1_M + UD-Q2_0 — with every build the engine's own table lists for Qwen4 and
-Inkling (`QWEN4_FAMILIES` / `INKLING_FAMILIES` in the terminal component's `setup.py`). Every other
-Flash-Next family/size (qwen, coder, swift, gyro, unsloth's larger sizes) and Strata's remaining families
-(Qwen3.6-35B-A3B, Ornith, Hy4-Flash, Ling-3.2-Air) are out of scope here.
+Scope: the families this box runs — **Qwen4-35B-A3B**, **Inkling-2-Mini**, **Qwen3.8-Flash-Next**
+with ONLY Unsloth's UD-IQ1_M + UD-Q2_0, the **Swift 1.5** fine-tune of the same model (IQ2_XS, IQ3_XXS,
+IQ3_S) and **Ornith-1.5-35B-A3B** (Q4_K_M, Q5_K_M, Q6_K, Q8_0) — with every build the engine's own table
+lists for Qwen4, Inkling, Swift and Ornith (`QWEN4_FAMILIES` / `INKLING_FAMILIES` / `FAMILIES["swift"]`
+/ `OWN_PATH_FAMILIES["ornith"]` in the terminal component's `setup.py`). Every other Flash-Next family/size
+(qwen, coder, gyro, unsloth's larger sizes) and Strata's remaining families (Qwen3.6-35B-A3B, Hy4-Flash,
+Ling-3.2-Air) are out of scope here.
 
 Layout (one folder per quant, one shared folder per model, each runnable with `strata launch --model-path <dir>`):
 ```
@@ -24,12 +26,16 @@ Layout (one folder per quant, one shared folder per model, each runnable with `s
 ~/models/inkling/inkling-2-mini/shared/                tokenizer + config + dflash2.safetensors
 ~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/ ud-iq1_m ud-q2_0 (3 shards each)
 ~/models/flashnext/qwen3.8-flash-next-unsloth/shared/  mmproj + the one n-gram table both link to
+~/models/flashnext/swift-1.5/<build>/                  iq2_xs iq3_xxs iq3_s (2 shards each)
+~/models/flashnext/swift-1.5/shared/                   mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf
+~/models/ornith/ornith-1.5-35b-a3b/<build>/            q4_k_m q5_k_m q6_k q8_0 (one GGUF each)
+~/models/ornith/ornith-1.5-35b-a3b/shared/             mmproj-Ornith-1.5-35B-BF16.gguf
 ```
 
 Everything, sequential, resumable and revision-diffed: `sh ~/models/fetch-all.sh` (`--check` lists what
-it would fetch, `--only qwen4|strata|inkling|flashnext` fetches one part, `FLASH_QUANTS=UD-Q2_0` or
-`FLASH_FAMILY=qwen` narrows the Flash-Next part). `fetch-qwen4.sh` / `fetch-inkling.sh` /
-`fetch-flashnext.sh` remain the single-shot per-family versions.
+it would fetch, `--only qwen4|strata|inkling|flashnext|swift|ornith` fetches one part, `FLASH_QUANTS=UD-Q2_0` /
+`SWIFT_QUANTS=IQ3_S` / `ORNITH_QUANTS=Q8_0` narrows a part). `fetch-qwen4.sh` / `fetch-inkling.sh` /
+`fetch-flashnext.sh` / `fetch-swift.sh` / `fetch-ornith.sh` remain the single-shot per-family versions.
 
 ## Qwen4 — shared files (once)
 ```sh
@@ -217,7 +223,42 @@ S UD-IQ1_M; S UD-Q2_0
 ```
 39.2 + 41.7 GB of weights, 28.8 GB of n-gram table stored once, 0.9 GB projector (68.0 / 70.5 GB each
 including the table). `sh ~/models/fetch-flashnext.sh` does exactly this and skips what is already current.
-Nothing else is fetched: no other Flash-Next family or size, and nothing else from the engine's tables.
+No other Unsloth size is fetched here.
+
+## Swift 1.5 — UkisAI's fine-tune of Qwen3.8-Flash-Next (rev 99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d)
+```sh
+SW=$HOME/models/flashnext/swift-1.5; SH=$SW/shared
+K=99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d; R=ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF
+mkdir -p $SH
+hf download $R mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf --revision $K --local-dir $SH
+# each size is two shards at the repo root; shard 2 is the n-gram table half, and shard 1 is
+# what the run config's --native and --ple-gguf both point at
+for n in IQ2_XS IQ3_XXS IQ3_S; do
+  lc=$(echo $n | tr A-Z a-z); Q=$SW/$lc; mkdir -p $Q
+  hf download $R Swift-Qwen3.8-Flash-Next-GSQ-RCO-$n-00001-of-00002.gguf \
+                Swift-Qwen3.8-Flash-Next-GSQ-RCO-$n-00002-of-00002.gguf --revision $K --local-dir $Q
+  ln -sfn ../shared/mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf $Q/; rm -rf $Q/.cache
+done
+```
+IQ2_XS 68.0 / IQ3_XXS 75.8 / IQ3_S 83.6 GB (both shards). Q2_0 is qwen-only in setup.py; the upstream
+repo's newer IQ3_S_G8 is not a build setup.py names, so it stays out. `sh ~/models/fetch-swift.sh` does
+this in one shot.
+
+## Ornith-1.5-35B-A3B — Ornith AI (rev 12393612fd4f730ff5aadc23e9b8f9648aa49ceb)
+```sh
+O=$HOME/models/ornith/ornith-1.5-35b-a3b; SH=$O/shared
+K=12393612fd4f730ff5aadc23e9b8f9648aa49ceb; R=ornith-ai/Ornith-1.5-35B-A3B-GGUF
+mkdir -p $SH
+hf download $R mmproj-Ornith-1.5-35B-BF16.gguf --revision $K --local-dir $SH
+for n in Q4_K_M Q5_K_M Q6_K Q8_0; do
+  lc=$(echo $n | tr A-Z a-z); Q=$O/$lc; mkdir -p $Q
+  hf download $R Ornith-1.5-35B-$n.gguf --revision $K --local-dir $Q
+  ln -sfn ../shared/mmproj-Ornith-1.5-35B-BF16.gguf $Q/; rm -rf $Q/.cache
+done
+```
+Q4_K_M 21.7 / Q5_K_M 25.3 / Q6_K 29.2 / Q8_0 37.8 GB (one GGUF each, no pack; the install cuts the
+tokenizer from the file). The BF16 GGUF in the repo is not offered for this engine path. `sh
+~/models/fetch-ornith.sh` does this in one shot.
 
 Next: `strata-serve --setup-only <model>` writes the run config and its launch preset, then
 `./scripts/apply.sh --hermes` from the repo puts the model in every Hermes home's menu (README, "Adding a model to

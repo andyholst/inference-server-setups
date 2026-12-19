@@ -7,7 +7,7 @@
 # property of the provider (and of the -256k alias's context_window), never of the model id.
 #
 # Each block's default_model is the build /v1/models reports when scripts/apply.sh --hermes runs
-# (here qwen4-35b-a3b-ukisai-gsq-rco-iq3_s), so the provider row and the top-level model.default
+# (here swift-1.5-iq2_xs), so the provider row and the top-level model.default
 # never disagree with the server. scripts/apply.sh --hermes writes both blocks into every home
 # on this host.
 #
@@ -26,7 +26,7 @@ providers:
     api_mode: chat_completions
     base_url: http://127.0.0.1:8080/v1
     context_length: 131072
-    default_model: qwen3.8-flash-next-unsloth-ud-iq1_m
+    default_model: swift-1.5-iq2_xs
     discover_models: false
     key_env: STRATA_API_KEY
     models:
@@ -39,6 +39,18 @@ providers:
       inkling-2-mini-sq-20:
         context_length: 131072
       inkling-2-mini-ud-q4_k_xl:
+        context_length: 131072
+      ornith-1.5-35b-a3b-q4_k_m:
+        context_length: 131072
+      ornith-1.5-35b-a3b-q5_k_m:
+        context_length: 131072
+      ornith-1.5-35b-a3b-q6_k:
+        context_length: 131072
+      ornith-1.5-35b-a3b-q8_0:
+        context_length: 131072
+      qwen3.8-flash-next-unsloth-ud-iq1_m:
+        context_length: 131072
+      qwen3.8-flash-next-unsloth-ud-q2_0:
         context_length: 131072
       qwen4-35b-a3b-balanced:
         context_length: 131072
@@ -84,16 +96,18 @@ providers:
         context_length: 131072
       qwen4-35b-a3b-ultra:
         context_length: 131072
-      qwen3.8-flash-next-unsloth-ud-iq1_m:
+      swift-1.5-iq2_xs:
         context_length: 131072
-      qwen3.8-flash-next-unsloth-ud-q2_0:
+      swift-1.5-iq3_s:
+        context_length: 131072
+      swift-1.5-iq3_xxs:
         context_length: 131072
     name: strata
   strata-256k:
     api_mode: chat_completions
     base_url: http://localhost:8080/v1
     context_length: 262144
-    default_model: qwen3.8-flash-next-unsloth-ud-iq1_m
+    default_model: swift-1.5-iq2_xs
     discover_models: false
     key_env: STRATA_API_KEY
     models:
@@ -106,6 +120,18 @@ providers:
       inkling-2-mini-sq-20:
         context_length: 262144
       inkling-2-mini-ud-q4_k_xl:
+        context_length: 262144
+      ornith-1.5-35b-a3b-q4_k_m:
+        context_length: 262144
+      ornith-1.5-35b-a3b-q5_k_m:
+        context_length: 262144
+      ornith-1.5-35b-a3b-q6_k:
+        context_length: 262144
+      ornith-1.5-35b-a3b-q8_0:
+        context_length: 262144
+      qwen3.8-flash-next-unsloth-ud-iq1_m:
+        context_length: 262144
+      qwen3.8-flash-next-unsloth-ud-q2_0:
         context_length: 262144
       qwen4-35b-a3b-balanced:
         context_length: 262144
@@ -151,8 +177,10 @@ providers:
         context_length: 262144
       qwen4-35b-a3b-ultra:
         context_length: 262144
-      qwen3.8-flash-next-unsloth-ud-iq1_m:
+      swift-1.5-iq2_xs:
         context_length: 262144
-      qwen3.8-flash-next-unsloth-ud-q2_0:
+      swift-1.5-iq3_s:
+        context_length: 262144
+      swift-1.5-iq3_xxs:
         context_length: 262144
     name: strata-256k

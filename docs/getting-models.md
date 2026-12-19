@@ -61,6 +61,8 @@ The families and their repositories:
 | Qwen4-35B-A3B | `unsloth/Qwen4-35B-A3B-GGUF`, `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`, `SC117/…-abliterated-GSQ-RCO-GGUF`, `ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF`, `strata-engine/Qwen4-35B-A3B-Strata` | DOWNLOAD-COMMANDS §Qwen4 |
 | Inkling-2-Mini | `strata-engine/Inkling-2-Mini-Strata`, `…-DFlash2`, `ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`, `unsloth/Inkling-2-Mini-GGUF` | DOWNLOAD-COMMANDS §Inkling |
 | Qwen3.8-Flash-Next | `unsloth/Qwen3.8-Flash-Next-GGUF` (UD builds), `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (original sizes), `…-Coder-GGUF`, `ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF` | DOWNLOAD-COMMANDS §Flash-Next |
+| Swift 1.5 | `ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (IQ2_XS, IQ3_XXS, IQ3_S) | DOWNLOAD-COMMANDS §Swift 1.5 |
+| Ornith-1.5-35B-A3B | `ornith-ai/Ornith-1.5-35B-A3B-GGUF` (Q4_K_M, Q5_K_M, Q6_K, Q8_0) | DOWNLOAD-COMMANDS §Ornith |
 
 ## 4. Verify what arrived
 
@@ -86,7 +88,7 @@ find ~/models -type l ! -exec test -e {} \; -print
 
 ## 5. Resume, or repair
 
-- **Re-run.** `hf` skips a file whose hash already matches and resumes a `.incomplete` from its offset. All four
+- **Re-run.** `hf` skips a file whose hash already matches and resumes a `.incomplete` from its offset. All six
   fetch scripts are safe to re-run any number of times.
 - **Stale resume markers.** A `.incomplete`/`.part` left by a killed run makes a finished build look busy. If the
   real file beside it is complete and newer, delete the marker (`fetch-all.sh` prunes these itself).

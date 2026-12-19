@@ -12,17 +12,19 @@ context, served on `127.0.0.1:8080` with an OpenAI-compatible API, and selectabl
 | Model | Size | Good for |
 |---|---|---|
 | **Qwen3.8-Flash-Next** | 125B total / 6B active per token, 48 layers × 512 experts + a 51B n-gram table | long agentic sessions at 128K–256K, code and analysis — quality first, ~68 tok/s decode here |
+| **Swift 1.5** | UkisAI's fine-tune of Qwen3.8-Flash-Next, GSQ-RCO IQ2_XS/IQ3_XXS/IQ3_S | the same 125B-class model with shorter thinking; wired at 128K–256K |
 | **Qwen4-35B-A3B** | 35B total / ~3B active | everyday work and tool loops — the fastest build here, 295.6 tok/s with its MTP drafter |
 | **Inkling-2-Mini** | small MoE, 10–20 GB per build | quick checks and small budgets; the 10.5 GB build fits where nothing else does |
+| **Ornith-1.5-35B-A3B** | 35B total / 3B active MoE (qwen35moe), 21.7–37.8 GB per build | a second 35B-A3B family with its own tokenizer; Q4_K_M through Q8_0 |
 
-All three are MoE models, all are wired at 128K and 256K, and all three run because Strata treats the machine as a
+All five are MoE models, all are wired at 128K and 256K, and all run because Strata treats the machine as a
 memory hierarchy: VRAM caches the most-used experts, RAM holds all of them with the CPU computing the missing ones in
 parallel, and the SSD holds the n-gram table the model reads a few rows of per token. What that buys, what it costs,
 and what each quant/tier name means: [docs/why.md](docs/why.md) and [docs/setups.md](docs/setups.md).
 
 ## What it gives you
 
-- **A menu of ready builds** from `~/models` at 128K and 256K — 31 builds × 2 contexts, one picker row each.
+- **A menu of ready builds** from `~/models` at 128K and 256K — 38 builds × 2 contexts, one picker row each.
 - **`strata-serve`** — lists what is on disk, writes a model's run config, serves it on `:8080`, verifies it, tunes it.
 - **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling block
   and loop guards that keep long agentic replies from degenerating.
@@ -53,7 +55,7 @@ hermes -m strata                 # use the served model from Hermes (or -m strat
 ```
 
 No models yet? `./models/fetch-all.sh` downloads the whole set resumably (`--check` lists what is missing,
-`--only qwen4|strata|inkling|flashnext` narrows it). Doing it by hand, or repairing a bad download:
+`--only qwen4|strata|inkling|flashnext|swift|ornith` narrows it). Doing it by hand, or repairing a bad download:
 [docs/getting-models.md](docs/getting-models.md) (layout contract, `hf` commands, verification, troubleshooting)
 with the pinned per-file commands in [models/DOWNLOAD-COMMANDS.md](models/DOWNLOAD-COMMANDS.md). Then
 `strata-serve --setup-only <model>` + `./scripts/apply.sh --hermes` — steps 2 and 5 of
@@ -64,7 +66,7 @@ codes: [docs/scripts.md](docs/scripts.md).
 
 ```
 strata/
-  launch-presets/*.json                 one preset per build per context (62). Vision off, plus the engine
+  launch-presets/*.json                 one preset per build per context (76). Vision off, plus the engine
                                         flags that build's run config was written with. `strata launch
                                         --preset "<model id> 128K"` looks one up by slug; `strata-serve
                                         --presets` reports any missing or stale for its row.
@@ -90,7 +92,7 @@ scripts/
 models/
   DOWNLOAD-COMMANDS.md                  the download plan for ~/models: layout, sources, pinned revisions
   fetch-all.sh  fetch-qwen4.sh          the resumable downloads; --check reports what is missing
-  fetch-inkling.sh  fetch-flashnext.sh
+  fetch-inkling.sh  fetch-flashnext.sh  fetch-swift.sh  fetch-ornith.sh
   fetch-selfforge.sh                    joshuaswarren/SelfForge-35B: 3 GGUF quants + 2 MLX packs (140 GB)
 ```
 
@@ -207,7 +209,8 @@ Any new build follows this path; nothing in the engine downloads a model by itse
 ```sh
 # 1. fetch the files into ~/models/<family>/<build>/ beside a shared/ folder
 #    (layout and pinned revisions: models/DOWNLOAD-COMMANDS.md)
-./models/fetch-flashnext.sh                    # or fetch-all.sh --only flashnext|qwen4|strata|inkling
+./models/fetch-flashnext.sh                    # or fetch-swift.sh / fetch-ornith.sh
+#    or fetch-all.sh --only flashnext|swift|ornith|qwen4|strata|inkling
 
 # 2. write its run config AND its launch preset — this is `strata install`: it checks every shard by
 #    SHA-256, cuts the pack, writes ~/.local/share/strata/install/strata-<family>-<model>.json and
@@ -236,7 +239,7 @@ for a truncated file. None of those blocks `apply.sh` — the id appears in the 
 
 `~/bin/strata-serve` (kept here as `scripts/strata-serve`) is the non-TUI counterpart of `strata launch`: it lists
 the builds in `~/models` and, for the one picked, writes that model's run config and starts `strata serve --profile`.
-Rows 01-31 are the builds at 128K, 32-62 the same builds at 256K; what each row is made of:
+Rows 01-38 are the builds at 128K, 39-76 the same builds at 256K; what each row is made of:
 [docs/setups.md](docs/setups.md).
 
 ```sh

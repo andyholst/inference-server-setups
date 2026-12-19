@@ -1,7 +1,7 @@
 # Hermes model aliases for the strata server - TWO entries, one per context.
 #
 # The alias layer is a shortcut, not the model menu. The menu is the providers block
-# (strata-providers.yaml): 25 model ids at 131072 and the same 25 at 262144, one picker
+# (strata-providers.yaml): 36 model ids at 131072 and the same 36 at 262144, one picker
 # row per context. A per-model alias per context repeated that menu a third time (48
 # aliases, ~9 KB per home, and `strata` was byte-identical to `strata-ud-iq3_xxs`, as was
 # its -256k twin) and implied a choice the server never has at one moment: it serves ONE
@@ -17,7 +17,7 @@
 # (262144) and in providers.strata-256k, not in a suffixed model id.
 #
 # Both aliases name the model the server is serving when apply.sh runs (here
-# qwen4-35b-a3b-ukisai-gsq-rco-iq3_s); with /v1/models unreachable they name that home's
+# swift-1.5-iq2_xs); with /v1/models unreachable they name that home's
 # own model.default, so an alias never points at an id the server would 404.
 #
 # This is the endpoint-only half of a Hermes setup: model id, provider, base URL, key env
@@ -36,11 +36,11 @@ model:
       base_url: http://127.0.0.1:8080/v1
       context_window: 131072
       key_env: STRATA_API_KEY
-      model: qwen3.8-flash-next-unsloth-ud-iq1_m
+      model: swift-1.5-iq2_xs
       provider: custom
     strata-256k:
       base_url: http://127.0.0.1:8080/v1
       context_window: 262144
       key_env: STRATA_API_KEY
-      model: qwen3.8-flash-next-unsloth-ud-iq1_m
+      model: swift-1.5-iq2_xs
       provider: custom

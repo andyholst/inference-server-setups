@@ -116,8 +116,21 @@ ENTRIES=(
   # measures what actually has to arrive; --gguf-dir still sees all three.
   "unsloth|UD-IQ1_M|gguf|flashnext/qwen3.8-flash-next-unsloth/ud-iq1_m|Qwen3.8-Flash-Next-UD-IQ1_M-00002-of-00003.gguf||UD-IQ1_M 39.2 GB"
   "unsloth|UD-Q2_0|gguf|flashnext/qwen3.8-flash-next-unsloth/ud-q2_0|Qwen3.8-Flash-Next-UD-Q2_0-00002-of-00003.gguf||UD-Q2_0 41.7 GB"
+  # Swift 1.5 (setup.py FAMILIES["swift"]; models/fetch-swift.sh): two shards per
+  # size, row names shard 1 (the header+n-gram file the run config's --native and
+  # --ple-gguf both name) and its own size. Q2_0 is qwen-only in setup.py, and
+  # the upstream repo's newer IQ3_S_G8 is not a build setup.py names.
+  "swift|IQ2_XS|gguf|flashnext/swift-1.5/iq2_xs|Swift-Qwen3.8-Flash-Next-GSQ-RCO-IQ2_XS-00001-of-00002.gguf||IQ2_XS 39.8 GB"
+  "swift|IQ3_XXS|gguf|flashnext/swift-1.5/iq3_xxs|Swift-Qwen3.8-Flash-Next-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf||IQ3_XXS 39.8 GB"
+  "swift|IQ3_S|gguf|flashnext/swift-1.5/iq3_s|Swift-Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf||IQ3_S 44.9 GB"
+  # Ornith-1.5-35B-A3B (setup.py OWN_PATH_FAMILIES["ornith"]; models/fetch-ornith.sh):
+  # one GGUF per size, no pack; the install cuts the tokenizer from the file.
+  "ornith|Q4_K_M|gguf|ornith/ornith-1.5-35b-a3b/q4_k_m|Ornith-1.5-35B-Q4_K_M.gguf||Q4_K_M 21.7 GB"
+  "ornith|Q5_K_M|gguf|ornith/ornith-1.5-35b-a3b/q5_k_m|Ornith-1.5-35B-Q5_K_M.gguf||Q5_K_M 25.3 GB"
+  "ornith|Q6_K|gguf|ornith/ornith-1.5-35b-a3b/q6_k|Ornith-1.5-35B-Q6_K.gguf||Q6_K 29.2 GB"
+  "ornith|Q8_0|gguf|ornith/ornith-1.5-35b-a3b/q8_0|Ornith-1.5-35B-Q8_0.gguf||Q8_0 37.8 GB"
   # The engine's other Flash-Next families are fetched with
-  # `fetch-flashnext.sh --family qwen|coder|swift` and get a row here the same way.
+  # `fetch-flashnext.sh` (or `fetch-swift.sh` for Swift 1.5) and get a row here the same way.
   # Compact and Balanced have no v3 row of their own: setup.py's FILES pins the v3
   # QAT bytes under the plain tier names (the remote file keeps "-v3", REMOTE_NAMES
   # maps it), and FILES_V2 keeps the earlier v2 bytes as a still-runnable install
@@ -126,10 +139,11 @@ ENTRIES=(
   # own update (.v2-old + .v3-update) is what replaces it.
 )
 
-# The list above is the set of served models (31 builds, exactly the ones setup.py
-# offers: 24 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next); each one is listed twice, at 128K
+# The list above is the set of served models (38 builds, the ones setup.py offers for
+# the four families wired here plus Swift 1.5 and Ornith-1.5-35B-A3B: 24 Qwen4,
+# 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5, 4 Ornith); each one is listed twice, at 128K
 # (131072, the context every model has always served at) and at 256K (262144).
-# Keeping the 128K rows first preserves their numbers (01..31) and the 256K rows
+# Keeping the 128K rows first preserves their numbers (01..38) and the 256K rows
 # follow in the same order, so both contexts exist side by side for every model.
 BASE_ENTRIES=("${ENTRIES[@]}")
 ENTRIES=()

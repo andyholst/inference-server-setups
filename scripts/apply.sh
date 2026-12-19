@@ -48,7 +48,7 @@ CONFIG_DIR=$HOME/.local/share/strata/install
 TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.json per tuned preset
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
-DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-selfforge.sh"
+DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-swift.sh fetch-ornith.sh fetch-selfforge.sh"
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 # ── what the server will accept on this host ─────────────────────────────────
@@ -83,7 +83,8 @@ if ctl and os.path.isdir(ctl):
     sys.path[:0] = [ctl, ctl + "/strata_control"]
     try:
         import setup
-        for table in (setup.FAMILIES, getattr(setup, "QWEN4_FAMILIES", {}), getattr(setup, "INKLING_FAMILIES", {})):
+        for table in (setup.FAMILIES, getattr(setup, "QWEN4_FAMILIES", {}), getattr(setup, "INKLING_FAMILIES", {}),
+                      getattr(setup, "OWN_PATH_FAMILIES", {})):
             for key, d in table.items():
                 names[key.lower()] = str(d.get("name") or key).lower()
         import qwen4_family as q

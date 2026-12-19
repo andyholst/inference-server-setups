@@ -62,12 +62,37 @@ still run on a 16 GiB card with 62 GiB of RAM. Every build's download includes t
 In the default 62 GiB host, `UD-IQ1_M` and `UD-Q2_0` fit with the KV cache; `IQ3_S`-class sizes need a 64 GB box and
 are not fetched here.
 
+## Swift 1.5 — UkisAI's fine-tune of Qwen3.8-Flash-Next
+
+A separate `swift` family in `setup.py`: three GSQ-RCO sizes, two shards each, plus the shared
+`mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf`.
+
+| build | GB | what it is | pick it when |
+|---|---|---|---|
+| `IQ2_XS` | 68.0 | 2-bit i-quant | smallest Swift build, 48 GB RAM class |
+| `IQ3_XXS` | 75.8 | 3-bit i-quant | balanced quality for a 60 GB box |
+| `IQ3_S` | 83.6 | 3.5-bit i-quant, its own tier since #1651 | best quality, 64 GB PC |
+
+`Q2_0` is qwen-only in setup.py; the upstream repo's newer `IQ3_S_G8` is not named by setup.py and is not fetched.
+
+## Ornith-1.5-35B-A3B — 35B total, 3B active MoE (`qwen35moe`)
+
+An own-path family in `setup.py` (same architecture, tensor layout, tokenizer and MTP block as Qwen3.6-35B-A3B):
+one GGUF per size, no pack, plus `mmproj-Ornith-1.5-35B-BF16.gguf`. The BF16 GGUF is not offered for this path.
+
+| build | GB | what it is | pick it when |
+|---|---|---|---|
+| `Q4_K_M` | 21.7 | 4-bit, the smallest | the 16-24 GiB class |
+| `Q5_K_M` | 25.3 | 5-bit | a middle step |
+| `Q6_K` | 29.2 | 6-bit, closer to full | near-full quality, 32 GB RAM class |
+| `Q8_0` | 37.8 | 8-bit, closest to full | reference quality, 40+ GB RAM class |
+
 ## Files that are not weights — but are part of the download
 
 | file | size | what it does |
 |---|---|---|
 | `tokenizer/` (Qwen4), `tokenizer.json` + `config.json` (Inkling) | MBs | vocabulary and chat template; the engine refuses to start without it |
-| `mmproj-*.gguf` (Qwen4, Flash-Next), `mmproj-Swift-…` | 0.9 GB | the vision encoder projector — pictures only; installs are `--vision no` by default |
+| `mmproj-*.gguf` (Qwen4, Flash-Next), `mmproj-Swift-…`, `mmproj-Ornith-…` | 0.9 GB | the vision encoder projector — pictures only; installs are `--vision no` by default |
 | `Qwen4-35B-A3B-PLE-Q8_0.gguf` | 21.8 GB | the big n-gram (PLE) table the engine pins for Qwen4; the per-tier builds link it |
 | `…-PLE-Q4.gguf` | 11.5 GB | the low-RAM alternative to the Q8_0 table |
 | `Qwen3.8-Flash-Next-…-00003-of-00003.gguf` | 28.8 GB | Flash-Next's own n-gram table; identical in every size, so the scripts store it once in `shared/` |
