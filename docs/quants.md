@@ -87,12 +87,26 @@ one GGUF per size, no pack, plus `mmproj-Ornith-1.5-35B-BF16.gguf`. The BF16 GGU
 | `Q6_K` | 29.2 | 6-bit, closer to full | near-full quality, 32 GB RAM class |
 | `Q8_0` | 37.8 | 8-bit, closest to full | reference quality, 40+ GB RAM class |
 
+## Mistral 5 Nano NemoChonk-Nano-95B-A7B — 95B total, 6.7B active (`nemochonk`)
+
+Strata's own `.strata` quantization of Mistral AI's Mistral 5 Nano; a `nemochonk` family in `setup.py`
+(`NEMOCHONK_FAMILIES`). Two packs, one `.strata` file each (no GGUF here), plus the shared DMTP5 drafter
+(`NemoChonk-Nano-95B-A7B-DMTP5.strata`, 1.0 GiB) and Vision shard (`NemoChonk-Nano-95B-A7B-Vision.strata`,
+1.6 GiB) and the `tokenizer/` folder (tekken.json + tokenizer.json, chat_template.jinja, generation_config.json).
+The engine places the experts by the PC's memory (VRAM / RAM / SSD) from one file.
+
+| build | GiB | what it is | pick it when |
+|---|---|---|---|
+| `Ultra` | 47.2 | full-quality pack, 4.25-bit MXFP4 experts | best quality; ~47 GiB of VRAM + RAM together for full speed |
+| `Compact` | 35.5 | part of the experts re-coded to 3 and 2 bits | a PC with ~40 GiB of VRAM + RAM together |
+
 ## Files that are not weights — but are part of the download
 
 | file | size | what it does |
 |---|---|---|
 | `tokenizer/` (Qwen4), `tokenizer.json` + `config.json` (Inkling) | MBs | vocabulary and chat template; the engine refuses to start without it |
 | `mmproj-*.gguf` (Qwen4, Flash-Next), `mmproj-Swift-…`, `mmproj-Ornith-…` | 0.9 GB | the vision encoder projector — pictures only; installs are `--vision no` by default |
+| `NemoChonk-Nano-95B-A7B-{DMTP5,Vision}.strata`, `tokenizer/` | 1.0 / 1.6 GiB + ~55 MB | drafting shard, picture shard and Tekken v15 tokenizer — the engine refuses a pack without `tokenizer/tekken.json` |
 | `Qwen4-35B-A3B-PLE-Q8_0.gguf` | 21.8 GB | the big n-gram (PLE) table the engine pins for Qwen4; the per-tier builds link it |
 | `…-PLE-Q4.gguf` | 11.5 GB | the low-RAM alternative to the Q8_0 table |
 | `Qwen3.8-Flash-Next-…-00003-of-00003.gguf` | 28.8 GB | Flash-Next's own n-gram table; identical in every size, so the scripts store it once in `shared/` |

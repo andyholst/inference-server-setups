@@ -40,6 +40,10 @@ providers:
         context_length: 131072
       inkling-2-mini-ud-q4_k_xl:
         context_length: 131072
+      nemochonk-compact:
+        context_length: 131072
+      nemochonk-ultra:
+        context_length: 131072
       ornith-1.5-35b-a3b-q4_k_m:
         context_length: 131072
       ornith-1.5-35b-a3b-q5_k_m:
@@ -120,6 +124,10 @@ providers:
       inkling-2-mini-sq-20:
         context_length: 262144
       inkling-2-mini-ud-q4_k_xl:
+        context_length: 262144
+      nemochonk-compact:
+        context_length: 262144
+      nemochonk-ultra:
         context_length: 262144
       ornith-1.5-35b-a3b-q4_k_m:
         context_length: 262144

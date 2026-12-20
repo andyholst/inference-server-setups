@@ -14,6 +14,7 @@ form of what is below.
 | `models/fetch-flashnext.sh` | `~/models/fetch-flashnext.sh` | Qwen3.8-Flash-Next UD-IQ1_M + UD-Q2_0, one shared n-gram table |
 | `models/fetch-swift.sh` | `~/models/fetch-swift.sh` | Swift 1.5 builds: IQ2_XS, IQ3_XXS, IQ3_S (two shards each), shared mmproj |
 | `models/fetch-ornith.sh` | `~/models/fetch-ornith.sh` | Ornith-1.5-35B-A3B: Q4_K_M, Q5_K_M, Q6_K, Q8_0, shared mmproj |
+| `models/fetch-nemochonk.sh` | `~/models/fetch-nemochonk.sh` | Mistral 5 Nano NemoChonk-Nano-95B-A7B: Ultra, Compact, shared DMTP5 + Vision shards + tokenizer |
 | `scripts/bench.sh` | run from the repo | measures a running server: decode tok/s, prefill, `--row` for `docs/benchmarks.md` |
 
 ---
@@ -41,7 +42,7 @@ What it writes, and from where:
 | `strata/model-configs/*.json` | `~/.local/share/strata/install/` |
 | `strata/tuning-presets/*.json` | `~/.config/strata/presets/<32-hex id>.json` (validated `strata.preset/1`) |
 | `scripts/strata-serve` | `~/bin/` |
-| `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh`, `fetch-swift.sh`, `fetch-ornith.sh` | `~/models/` |
+| `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh`, `fetch-swift.sh`, `fetch-ornith.sh`, `fetch-nemochonk.sh` | `~/models/` |
 
 Behaviour worth knowing: every replaced file keeps a `.bak-<timestamp>` beside it and the script prunes its own
 older backups; it re-seals the Qwen4 anti-repetition block into every Qwen4 run config it finds (see
@@ -125,7 +126,7 @@ Exit codes: `0` served/printed, `1` refused (missing or partial weights, port al
 ./fetch-all.sh                 # everything missing or outdated, resumable
 ./fetch-all.sh --check         # what WOULD be downloaded, fetch nothing
 ./fetch-all.sh --force         # re-download every file even if unchanged
-./fetch-all.sh --only qwen4    # or: strata | inkling | flashnext | swift | ornith
+./fetch-all.sh --only qwen4    # or: strata | inkling | flashnext | swift | ornith | nemochonk
 ```
 
 | Env | Effect |
@@ -134,6 +135,7 @@ Exit codes: `0` served/printed, `1` refused (missing or partial weights, port al
 | `FLASH_QUANTS` | narrow the Flash-Next part, e.g. `FLASH_QUANTS=UD-Q2_0` |
 | `SWIFT_QUANTS` | narrow Swift 1.5, e.g. `SWIFT_QUANTS=IQ3_S` |
 | `ORNITH_QUANTS` | narrow Ornith-1.5-35B-A3B, e.g. `ORNITH_QUANTS=Q8_0` |
+| `NEMOCHONK_QUANTS` | narrow NemoChonk-Nano-95B-A7B, e.g. `NEMOCHONK_QUANTS=Compact` |
 
 The only script that keeps state: it asks the HF API for each repo's current revision, compares it with
 `~/models/.revisions`, and re-fetches only files whose contents changed. Files are stored at their repo-relative
@@ -174,6 +176,12 @@ each plus the shared `mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf`. `set -e`, no f
 
 Ornith-1.5-35B-A3B: Q4_K_M, Q5_K_M, Q6_K, Q8_0 — one GGUF per size plus the shared
 `mmproj-Ornith-1.5-35B-BF16.gguf`. `set -e`, no flags, layout `~/models/ornith/ornith-1.5-35b-a3b/<build>/` + `shared/`.
+
+## fetch-nemochonk.sh
+
+Mistral 5 Nano NemoChonk-Nano-95B-A7B: Ultra and Compact — one `.strata` pack per build plus the shared
+`NemoChonk-Nano-95B-A7B-DMTP5.strata`, `NemoChonk-Nano-95B-A7B-Vision.strata` and `tokenizer/` (linked into each
+build folder). `set -e`, no flags, layout `~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/` + `shared/`.
 
 ## fetch-selfforge.sh
 

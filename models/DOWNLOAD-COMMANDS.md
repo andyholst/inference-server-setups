@@ -2,7 +2,7 @@
 #
 # The contract around these commands — folder-per-build layout, shared-file links, verification, resume and
 # repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all six parts),
-# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh, fetch-swift.sh, fetch-ornith.sh. Script reference: docs/scripts.md.
+# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh, fetch-swift.sh, fetch-ornith.sh, fetch-nemochonk.sh. Script reference: docs/scripts.md.
 
 Latest HF CLI through uv (resolves 2.7.0, always latest):
 ```sh
@@ -11,9 +11,10 @@ hf() { uvx --from huggingface-hub hf "$@"; }
 
 Scope: the families this box runs — **Qwen4-35B-A3B**, **Inkling-2-Mini**, **Qwen3.8-Flash-Next**
 with ONLY Unsloth's UD-IQ1_M + UD-Q2_0, the **Swift 1.5** fine-tune of the same model (IQ2_XS, IQ3_XXS,
-IQ3_S) and **Ornith-1.5-35B-A3B** (Q4_K_M, Q5_K_M, Q6_K, Q8_0) — with every build the engine's own table
-lists for Qwen4, Inkling, Swift and Ornith (`QWEN4_FAMILIES` / `INKLING_FAMILIES` / `FAMILIES["swift"]`
-/ `OWN_PATH_FAMILIES["ornith"]` in the terminal component's `setup.py`). Every other Flash-Next family/size
+IQ3_S), **Ornith-1.5-35B-A3B** (Q4_K_M, Q5_K_M, Q6_K, Q8_0) and **Mistral 5 Nano NemoChonk-Nano-95B-A7B**
+(Ultra, Compact `.strata` packs) — with every build the engine's own table lists for Qwen4, Inkling, Swift,
+Ornith and NemoChonk (`QWEN4_FAMILIES` / `INKLING_FAMILIES` / `FAMILIES["swift"]` / `OWN_PATH_FAMILIES["ornith"]`
+/ `NEMOCHONK_FAMILIES` in the terminal component's `setup.py`). Every other Flash-Next family/size
 (qwen, coder, gyro, unsloth's larger sizes) and Strata's remaining families (Qwen3.6-35B-A3B, Hy4-Flash,
 Ling-3.2-Air) are out of scope here.
 
@@ -30,12 +31,15 @@ Layout (one folder per quant, one shared folder per model, each runnable with `s
 ~/models/flashnext/swift-1.5/shared/                   mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf
 ~/models/ornith/ornith-1.5-35b-a3b/<build>/            q4_k_m q5_k_m q6_k q8_0 (one GGUF each)
 ~/models/ornith/ornith-1.5-35b-a3b/shared/             mmproj-Ornith-1.5-35B-BF16.gguf
+~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/     ultra compact (one .strata pack each)
+~/models/nemochonk/nemochonk-nano-95b-a7b/shared/      NemoChonk-Nano-95B-A7B-DMTP5.strata, -Vision.strata, tokenizer/
 ```
 
 Everything, sequential, resumable and revision-diffed: `sh ~/models/fetch-all.sh` (`--check` lists what
-it would fetch, `--only qwen4|strata|inkling|flashnext|swift|ornith` fetches one part, `FLASH_QUANTS=UD-Q2_0` /
-`SWIFT_QUANTS=IQ3_S` / `ORNITH_QUANTS=Q8_0` narrows a part). `fetch-qwen4.sh` / `fetch-inkling.sh` /
-`fetch-flashnext.sh` / `fetch-swift.sh` / `fetch-ornith.sh` remain the single-shot per-family versions.
+it would fetch, `--only qwen4|strata|inkling|flashnext|swift|ornith|nemochonk` fetches one part, `FLASH_QUANTS=UD-Q2_0` /
+`SWIFT_QUANTS=IQ3_S` / `ORNITH_QUANTS=Q8_0` / `NEMOCHONK_QUANTS=Compact` narrows a part). `fetch-qwen4.sh` /
+`fetch-inkling.sh` / `fetch-flashnext.sh` / `fetch-swift.sh` / `fetch-ornith.sh` / `fetch-nemochonk.sh` remain
+the single-shot per-family versions.
 
 ## Qwen4 — shared files (once)
 ```sh
@@ -259,6 +263,30 @@ done
 Q4_K_M 21.7 / Q5_K_M 25.3 / Q6_K 29.2 / Q8_0 37.8 GB (one GGUF each, no pack; the install cuts the
 tokenizer from the file). The BF16 GGUF in the repo is not offered for this engine path. `sh
 ~/models/fetch-ornith.sh` does this in one shot.
+
+## Mistral 5 Nano NemoChonk-Nano-95B-A7B — Strata's `.strata` packs (rev d3b310494081437ae27c6617e733d733ce43a098)
+```sh
+N=$HOME/models/nemochonk/nemochonk-nano-95b-a7b; SH=$N/shared
+K=d3b310494081437ae27c6617e733d733ce43a098; R=strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
+mkdir -p $SH/tokenizer
+hf download $R --include 'tokenizer/*' --revision $K --local-dir $SH
+for f in NemoChonk-Nano-95B-A7B-DMTP5.strata NemoChonk-Nano-95B-A7B-Vision.strata; do
+  hf download $R $f --revision $K --local-dir $SH
+done
+rm -rf $SH/.cache
+for n in Ultra Compact; do
+  lc=$(echo $n | tr A-Z a-z); Q=$N/$lc; mkdir -p $Q
+  hf download $R NemoChonk-Nano-95B-A7B-$n.strata --revision $K --local-dir $Q
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-DMTP5.strata $Q/
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-Vision.strata $Q/
+  ln -sfn ../shared/tokenizer $Q/tokenizer
+  rm -rf $Q/.cache
+done
+```
+Ultra 47.2 GiB / Compact 35.5 GiB (one `.strata` pack each, no GGUF in this family). `tokenizer/` is the Tekken
+v15 tokenizer (tekken.json for the engine; tokenizer.json + chat_template.jinja for the server) — the engine
+refuses the pack without it. DMTP5 is the 1.0 GiB drafter shard, Vision the 1.6 GiB picture shard. `sh
+~/models/fetch-nemochonk.sh` does this in one shot.
 
 Next: `strata-serve --setup-only <model>` writes the run config and its launch preset, then
 `./scripts/apply.sh --hermes` from the repo puts the model in every Hermes home's menu (README, "Adding a model to

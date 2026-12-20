@@ -7,14 +7,18 @@
 #   Qwen3.8-Flash-Next ~/models/flashnext/qwen3.8-flash-next-unsloth/<build>/ + shared/
 #   Swift 1.5        ~/models/flashnext/swift-1.5/<build>/            + shared/
 #   Ornith-1.5-35B-A3B ~/models/ornith/ornith-1.5-35b-a3b/<build>/    + shared/
+#   NemoChonk-Nano-95B-A7B ~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/ + shared/
 #
 #   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, Unsloth's UD-IQ1_M + UD-Q2_0 (v3.1) of
 #   Qwen3.8-Flash-Next, the Swift 1.5 fine-tune of the same model (IQ2_XS,
-#   IQ3_XXS, IQ3_S — setup.py lists Q2_0 under qwen only), and Ornith-1.5-35B-A3B
-#   (Q4_K_M, Q5_K_M, Q6_K, Q8_0). setup.py's tables list more families and sizes
-#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES / OWN_PATH_FAMILIES) — none of
-#   the rest is fetched here. FLASH_QUANTS narrows the two Unsloth builds;
-#   SWIFT_QUANTS / ORNITH_QUANTS narrow theirs.
+#   IQ3_XXS, IQ3_S — setup.py lists Q2_0 under qwen only), Ornith-1.5-35B-A3B
+#   (Q4_K_M, Q5_K_M, Q6_K, Q8_0), and Mistral 5 Nano NemoChonk-Nano-95B-A7B
+#   (Ultra, Compact — the `.strata` packs, the shared DMTP5 draft + Vision shards
+#   and tokenizer/). setup.py's tables list more families and sizes
+#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES / OWN_PATH_FAMILIES /
+#   NEMOCHONK_FAMILIES) — none of the rest is fetched here. FLASH_QUANTS narrows
+#   the two Unsloth builds; SWIFT_QUANTS / ORNITH_QUANTS / NEMOCHONK_QUANTS
+#   narrow theirs.
 #
 #   Flash-Next: each build is 3 shards, and shard 3 is the n-gram (PLE) table —
 #   the same file (same sha256) in both builds, so it lands once in shared/ and
@@ -41,6 +45,7 @@
 #   ./fetch-all.sh --only flashnext only Qwen3.8-Flash-Next (UD-IQ1_M + UD-Q2_0)
 #   ./fetch-all.sh --only swift     only Swift 1.5 (IQ2_XS, IQ3_XXS, IQ3_S)
 #   ./fetch-all.sh --only ornith    only Ornith-1.5-35B-A3B (Q4_K_M..Q8_0)
+#   ./fetch-all.sh --only nemochonk only NemoChonk-Nano-95B-A7B (Ultra, Compact)
 #   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:
@@ -59,7 +64,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift or ornith" >&2; exit 2 ;; esac
+case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith|nemochonk) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift, ornith or nemochonk" >&2; exit 2 ;; esac
 
 ROOT=${MODELS_DIR:-$HOME/models}
 STATE=$ROOT/.revisions
@@ -69,6 +74,7 @@ INK=$ROOT/inkling/inkling-2-mini
 FN=$ROOT/flashnext/qwen3.8-flash-next
 SWIFT=$ROOT/flashnext/swift-1.5
 ORN=$ROOT/ornith/ornith-1.5-35b-a3b
+NEM=$ROOT/nemochonk/nemochonk-nano-95b-a7b
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 note() { printf '%s\n' "$*"; }
@@ -100,7 +106,8 @@ UNS_INK=unsloth/Inkling-2-Mini-GGUF
 FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
 SW_FN=ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF
 ORN_REPO=ornith-ai/Ornith-1.5-35B-A3B-GGUF
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO")
+NEM_REPO=strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO" "$NEM_REPO")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   3260a77d6f04ad2a5b227b1915b6a1d148140fad
@@ -115,6 +122,7 @@ FALLBACK=(
   f5d175de2cf7f720d45d6064019a81fcf056e986
   99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d
   12393612fd4f730ff5aadc23e9b8f9648aa49ceb
+  d3b310494081437ae27c6617e733d733ce43a098
 )
 
 declare -A SHA
@@ -656,6 +664,47 @@ ornith() {
   done
 }
 
+# ── NemoChonk-Nano-95B-A7B (Mistral 5 Nano; setup.py NEMOCHONK_FAMILIES) ────
+# `.strata` packs only: Ultra (47.2 GiB) and Compact (35.5 GiB), plus the two
+# companion shards the setup reads from the build's folder (DMTP5 1.0 GiB for
+# drafting, Vision 1.6 GiB for pictures) and the tokenizer/ folder (tekken.json
+# + the Python-side files). The companions and tokenizer/ live once in shared/
+# and are linked into each build folder, the same layout as the other families.
+nemochonk() {
+  local dir=$NEM/shared q lc qd dmtp vis tok f
+  local quants=${NEMOCHONK_QUANTS:-Ultra Compact}
+  dmtp=NemoChonk-Nano-95B-A7B-DMTP5.strata
+  vis=NemoChonk-Nano-95B-A7B-Vision.strata
+  [ "$MODE" = check ] || mkdir -p "$dir/tokenizer"
+  mapfile -t tok < <(names_of "$NEM_REPO" | grep '^tokenizer/')
+  if [ ${#tok[@]} -gt 0 ]; then
+    dl "nemochonk shared: tokenizer (${#tok[@]} files)" "$dir" "$NEM_REPO" "${tok[@]}"
+  else
+    warn "$NEM_REPO has no tokenizer/ files - tokenizer left out"
+  fi
+  for f in "$dmtp" "$vis"; do
+    if has_file "$NEM_REPO" "$f"; then
+      dl "nemochonk shared: $f" "$dir" "$NEM_REPO" "$f"
+    else
+      warn "$NEM_REPO no longer ships $f - left out"
+    fi
+  done
+  for q in $quants; do
+    lc=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+    case $lc in ultra|compact) ;; *) warn "nemochonk has no $q build - skipped"; continue ;; esac
+    qd=$NEM/$lc
+    f=NemoChonk-Nano-95B-A7B-$q.strata
+    has_file "$NEM_REPO" "$f" || { warn "$NEM_REPO no longer ships $f"; continue; }
+    [ "$MODE" = check ] || mkdir -p "$qd"
+    dl "nemochonk $lc" "$qd" "$NEM_REPO" "$f"
+    [ "$MODE" = check ] && continue
+    for f in "$dmtp" "$vis"; do
+      [ -e "$dir/$f" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/$f")" "$qd/$f"
+    done
+    [ -d "$dir/tokenizer" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/tokenizer")" "$qd/tokenizer"
+  done
+}
+
 # ── run ──────────────────────────────────────────────────────────────────────
 run_qwen4()  { qwen4_shared; qwen4_quants; }
 run_strata() { qwen4_strata; }
@@ -663,6 +712,7 @@ run_ink()    { inkling; }
 run_fn()     { flashnext; }
 run_swift()  { swift; }
 run_ornith() { ornith; }
+run_nemochonk() { nemochonk; }
 
 note ""
 case $ONLY in
@@ -672,7 +722,8 @@ case $ONLY in
   flashnext) run_fn ;;
   swift)   run_swift ;;
   ornith)  run_ornith ;;
-  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith ;;
+  nemochonk) run_nemochonk ;;
+  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith; note ""; run_nemochonk ;;
 esac
 
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
@@ -688,7 +739,7 @@ if [ "$MODE" != check ]; then
     while IFS= read -r -d '' f; do
       find "$d" -maxdepth 1 -type f -newer "$f" -print -quit 2>/dev/null | grep -q . && rm -f "$f"
     done < <(find "$md" -name '*.incomplete' -print0 2>/dev/null)
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
 fi
 for e in "${EXPECT[@]}"; do
   IFS='|' read -r repo rp lp <<< "$e"
@@ -712,7 +763,7 @@ if [ "$MODE" != check ]; then
     else
       warn "broken symlink: ${l#$ROOT/} -> ${t:-?}"; BAD=$((BAD+1))
     fi
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" -type l 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" -type l 2>/dev/null)
 fi
 
 [ "$MODE" = fetch ] && cp "$TMP/revisions" "$STATE"
@@ -728,4 +779,4 @@ if [ "$FAIL" -gt 0 ] || [ "$BAD" -gt 0 ]; then
   exit 1
 fi
 note "=== done — all files present, current, and verified against the resolved revisions"
-du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" 2>/dev/null
+du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" 2>/dev/null

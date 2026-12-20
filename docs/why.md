@@ -3,7 +3,7 @@
 ## What it does
 
 It runs models that normally need a server — Qwen3.8-Flash-Next (125B parameters, 6B active per token, plus a 51B
-n-gram table) and its Swift 1.5 fine-tune, Qwen4-35B-A3B, Inkling-2-Mini and Ornith-1.5-35B-A3B — on **one laptop
+n-gram table) and its Swift 1.5 fine-tune, Qwen4-35B-A3B, Inkling-2-Mini, Ornith-1.5-35B-A3B and Mistral 5 Nano NemoChonk-Nano-95B-A7B — on **one laptop
 GPU with 16 GiB of VRAM and 62 GiB of RAM**, and exposes them as an OpenAI- and Anthropic-compatible endpoint on
 `http://127.0.0.1:8080/v1`. Hermes (or any client)
 talks to it with a model id, at 128K or 256K context, with no cloud in the path.
@@ -56,7 +56,7 @@ Because the artifact is the **configuration**, and the configuration is where th
 
 | Piece | What it is for |
 |---|---|
-| `strata/launch-presets/` (76) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
+| `strata/launch-presets/` (80) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
 | `strata/model-configs/` | the installed run configs, carrying the sampling block and loop guards per build |
 | `scripts/strata-serve` | list what is on disk with a state (`READY`/`PARTIAL`/`ABSENT`), write a run config, serve, verify, tune, keep presets current |
 | `models/fetch-*.sh` + `DOWNLOAD-COMMANDS.md` | complete, resumable, revision-pinned downloads with the shared-table dedupe |

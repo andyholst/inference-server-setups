@@ -129,6 +129,12 @@ ENTRIES=(
   "ornith|Q5_K_M|gguf|ornith/ornith-1.5-35b-a3b/q5_k_m|Ornith-1.5-35B-Q5_K_M.gguf||Q5_K_M 25.3 GB"
   "ornith|Q6_K|gguf|ornith/ornith-1.5-35b-a3b/q6_k|Ornith-1.5-35B-Q6_K.gguf||Q6_K 29.2 GB"
   "ornith|Q8_0|gguf|ornith/ornith-1.5-35b-a3b/q8_0|Ornith-1.5-35B-Q8_0.gguf||Q8_0 37.8 GB"
+  # Mistral 5 Nano NemoChonk-Nano-95B-A7B (setup.py NEMOCHONK_FAMILIES;
+  # models/fetch-nemochonk.sh): two .strata packs, each with the shared DMTP5
+  # drafting shard, Vision shard and tokenizer/ linked beside it. The row names
+  # the pack; the install uses the folder's companions.
+  "nemochonk|Ultra|strata|nemochonk/nemochonk-nano-95b-a7b/ultra|NemoChonk-Nano-95B-A7B-Ultra.strata||Ultra 47.2 GB"
+  "nemochonk|Compact|strata|nemochonk/nemochonk-nano-95b-a7b/compact|NemoChonk-Nano-95B-A7B-Compact.strata||Compact 35.5 GB"
   # The engine's other Flash-Next families are fetched with
   # `fetch-flashnext.sh` (or `fetch-swift.sh` for Swift 1.5) and get a row here the same way.
   # Compact and Balanced have no v3 row of their own: setup.py's FILES pins the v3
@@ -139,12 +145,13 @@ ENTRIES=(
   # own update (.v2-old + .v3-update) is what replaces it.
 )
 
-# The list above is the set of served models (38 builds, the ones setup.py offers for
-# the four families wired here plus Swift 1.5 and Ornith-1.5-35B-A3B: 24 Qwen4,
-# 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5, 4 Ornith); each one is listed twice, at 128K
-# (131072, the context every model has always served at) and at 256K (262144).
-# Keeping the 128K rows first preserves their numbers (01..38) and the 256K rows
-# follow in the same order, so both contexts exist side by side for every model.
+# The list above is the set of served models (40 builds, the ones setup.py offers for
+# the four families wired here plus Swift 1.5, Ornith-1.5-35B-A3B and Mistral 5 Nano
+# NemoChonk-Nano-95B-A7B: 24 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5,
+# 4 Ornith, 2 NemoChonk); each one is listed twice, at 128K (131072, the context
+# every model has always served at) and at 256K (262144). Keeping the 128K rows
+# first preserves their numbers (01..40) and the 256K rows follow in the same
+# order, so both contexts exist side by side for every model.
 BASE_ENTRIES=("${ENTRIES[@]}")
 ENTRIES=()
 for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|131072"); done
@@ -250,6 +257,12 @@ for name, (size, _sha) in q.FILES.items():
     print(name, size, "current")
 for name, (size, _sha) in q.FILES_V2.items():
     print(name, size, "v2")
+try:
+    from strata_control import nemochonk_family as n
+    for name, (size, _sha) in n.FILES.items():
+        print(name, size, "current")
+except Exception:
+    pass
 PY
 ) || return 1
 printf '%s' "$ENGINE_PINS"
@@ -280,8 +293,9 @@ preset_extra() {  # <run-config>  ->  {"context": N, "extra": {...}}
   python3 - "$1" <<'PY' 2>/dev/null
 import json, sys
 PATHY = {"--pack", "--native", "--native-dense-gguf", "--ple-gguf", "--expert-profile",
-         "--model", "--tokenizer", "--data-dir", "--pack-path", "--engine-path"}
-CTX = {"--max-context", "--max-ctx", "--context"}
+         "--model", "--tokenizer", "--data-dir", "--pack-path", "--engine-path",
+         "--dmtp5", "--vision"}
+CTX = {"--max-context", "--max-ctx", "--context", "--ctx"}
 args = json.load(open(sys.argv[1])).get("args", [])
 extra, ctx, i = {}, 131072, 0
 while i < len(args):
@@ -660,7 +674,7 @@ seal_loopfix() {  # run-config path
 # The context a run config was written for (its --max-context / --context argument).
 config_ctx() {
   jq -r '(.args as $a | [range(0; (($a|length)-1)) as $j
-    | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx" or $a[$j] == "--context")
+    | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx" or $a[$j] == "--context" or $a[$j] == "--ctx")
     | $a[$j+1]] | first) // empty' "$1" 2>/dev/null
 }
 
@@ -1034,7 +1048,7 @@ if [ "$TUNE" -eq 1 ]; then
     fi
     seal_loopfix "$cfg"
     ensure_preset "$FAMILY" "$MODEL" "$cfg" || true
-    ctx=$(jq -r '(.args as $a | [range(0; (($a|length)-1)) as $j | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx") | $a[$j+1]] | first) // ""' "$cfg" 2>/dev/null)
+    ctx=$(jq -r '(.args as $a | [range(0; (($a|length)-1)) as $j | select($a[$j] == "--max-context" or $a[$j] == "--max-ctx" or $a[$j] == "--ctx") | $a[$j+1]] | first) // ""' "$cfg" 2>/dev/null)
     if [ "$ctx" != "$MIN_CONTEXT" ]; then
       printf '==> %s: skipped; run config context is %s, tune only syncs 128K (%s) presets\n' \
         "$MODEL" "${ctx:-unknown}" "$MIN_CONTEXT" >&2

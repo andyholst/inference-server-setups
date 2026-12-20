@@ -9,7 +9,7 @@
 # identical model/provider block: same default model, TWO route aliases (`strata` at
 # 131072, `strata-256k` at 262144 - both naming the model the server serves), and TWO
 # custom providers - `strata` at 131072 and `strata-256k` at 262144 - each listing the
-# same 36 model ids exactly as `strata serve` reports them. No model id carries a -256k
+# same 38 model ids exactly as `strata serve` reports them. No model id carries a -256k
 # suffix. An alias is a shortcut, not the model menu: per-model aliases (48, one per
 # build per context) were dropped because they restated the provider menu and implied
 # a choice the server never has at one moment - it serves one model at a time and
@@ -144,6 +144,10 @@ providers:
         context_length: 131072
       inkling-2-mini-ud-q4_k_xl:
         context_length: 131072
+      nemochonk-compact:
+        context_length: 131072
+      nemochonk-ultra:
+        context_length: 131072
       ornith-1.5-35b-a3b-q4_k_m:
         context_length: 131072
       ornith-1.5-35b-a3b-q5_k_m:
@@ -224,6 +228,10 @@ providers:
       inkling-2-mini-sq-20:
         context_length: 262144
       inkling-2-mini-ud-q4_k_xl:
+        context_length: 262144
+      nemochonk-compact:
+        context_length: 262144
+      nemochonk-ultra:
         context_length: 262144
       ornith-1.5-35b-a3b-q4_k_m:
         context_length: 262144
