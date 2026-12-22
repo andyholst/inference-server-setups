@@ -31,6 +31,8 @@ holds the hot experts; the rest lives in RAM and is computed by the CPU.
 | `UD-Q8_K_XL` | 40.5 | Unsloth dynamic 8-bit | reference quality on a big box |
 | `GSQ-RCO-…-abliterated` (IQ3_XXS 15.5 / IQ2_S 13.4) | 13.4-15.5 | SC117's refusal-free re-quant | when refusals matter for the task |
 | `Swift-…` (IQ2_S / Q2_K_XL / IQ3_XXS / IQ3_S) | 13.4-16.6 | ukisai's fine-tune of the same quants | a different writing/coding flavour |
+| `AD-Uncensored-…` (IQ2_XXS 11.6 / IQ2_XS 12.7 / IQ3_S 19.6 / IQ4_XS 22.6 / Q4_K_M 24.5 / Q5_K_M 28.3 / Q6_K 32.4 / Q8_0 38.2) | 11.6-38.2 | AtomicChat's uncensored v6 re-quant, eight quants | refusal-free at any size; the Q8_0 shard carries no `AD-` in its name |
+| `GSQ-RCO-Q4_K_S-abliterated` | 21.1 | Abiray's abliterated K-quant (78 middle-layer tensors abliterated) | the best K-quant without refusals |
 
 ## Inkling-2-Mini — small MoE, the cheapest complete model here
 

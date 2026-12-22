@@ -2,6 +2,7 @@
 # Qwen4-35B-A3B + the Strata-engine variants, downloaded with the latest HF CLI (uv), one file at a time.
 # Layout: ~/models/qwen4/qwen4-35b-a3b/<quant>/        GGUF quants (GGUF shard 1 + links to shared/)
 #         ~/models/qwen4/qwen4-35b-a3b/shared/         tokenizer, mmproj, the PLE tables
+#         ~/models/qwen4/qwen4-35b-a3b/ad-uncensored-<quant>/  AtomicChat's AD quants (root-level shards)
 #         ~/models/qwen4/qwen4-35b-a3b-strata/<tier>/  the Strata .strata builds
 set -eu
 export HF_TOKEN=$(grep -m1 '^export HF_TOKEN=' "$HOME/.bashrc" | sed 's/^export HF_TOKEN="\{0,1\}\([^"]*\)"\{0,1\}$/\1/')
@@ -10,6 +11,8 @@ UNS=3260a77d6f04ad2a5b227b1915b6a1d148140fad     # unsloth/Qwen4-35B-A3B-GGUF (s
 ISTA=38e9fe264223145a2c0b52e77d569da0a1161e9f    # ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF (adds Q3_K* , Q4_K_S)
 ABL=6e9fe5b00021fe8b28d062e8467598b855819dc0     # SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF
 UKIS=e7d39139c8de44ba535ae9b10c56bfa34870f160    # ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF
+ATOM=c2fc3f679f1b67e461fb304a25985f73804dfbf5    # AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF (control 0.1.89 ATOMIC pin)
+ABIR=8146eb9103ec713fe1b0d34d8d3e93a90283e2ff     # Abiray/Qwen4-35B-A3B-GSQ-RCO-Uncensored-abliterated-GGUF (control 0.1.89 ABIRAY pin)
 # 0.1.80's HF_REVISION field is e45bb9529f2e6c3f4c2c91984926a3e1619f296d, which is a
 # revision of the BASE model Qwen/Qwen4-35B-A3B and only survives here in the MTP
 # file name; asking the strata repo for it 404s. The strata repo's own head 7075570a
@@ -72,6 +75,29 @@ for n in IQ2_S Q2_K_XL IQ3_XXS IQ3_S; do
   quant "$Q4/ukisai-gsq-rco-$lc" x ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF "Swift-Qwen4-35B-A3B-GSQ-RCO-$n-00001-of-00002.gguf" --revision $UKIS
   link "$Q4/ukisai-gsq-rco-$lc" $PLE_Q8
 done
+# AtomicChat's uncensored v6 builds (control 0.1.89 ATOMIC_BUILDS, added 2026-12-20):
+# all eight quants; every file sits at the repo root, and the Q8_0 shard carries no
+# "AD-" in its name, the other seven do. The PLE table follows the engine's own
+# GGUF_QUANTS pins per quant family ("ple": IQ4_NL / Q5_1 / Q8_0).
+for n in IQ2_XXS IQ2_XS IQ3_S IQ4_XS Q4_K_M Q5_K_M Q6_K Q8_0; do
+  lc=$(echo "$n" | tr 'A-Z' 'a-z')
+  case "$n" in
+    IQ2_XXS | IQ2_XS | IQ3_S) ple=$PLE_IQ4NL ;;
+    IQ4_XS | Q4_K_M | Q5_K_M) ple=$PLE_Q5 ;;
+    *) ple=$PLE_Q8 ;;
+  esac
+  if [ "$n" = Q8_0 ]; then stem=Qwen4-35B-A3B-Uncensored-Q8_0; else stem=Qwen4-35B-A3B-Uncensored-AD-$n; fi
+  echo "== AD-Uncensored-$n"
+  quant "$Q4/ad-uncensored-$lc" x AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF "$stem-00001-of-00002.gguf" --revision $ATOM
+  link "$Q4/ad-uncensored-$lc" $ple
+done
+# Abiray's abliterated Q4_K_S (control 0.1.89 ABIRAY_BUILDS): ISTA's K-quant Q4_K_S
+# with 78 middle-layer tensors abliterated, served as GSQ-RCO-Q4_K_S-abliterated.
+# Its file name puts "Uncensored" first, where SC117's abliterated rows put the
+# quant first; the engine pins the Q8_0 PLE table for it.
+echo "== GSQ-RCO-Q4_K_S-abliterated"
+quant "$Q4/gsq-rco-q4_k_s-abliterated" x Abiray/Qwen4-35B-A3B-GSQ-RCO-Uncensored-abliterated-GGUF Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q4_K_S-00001-of-00002.gguf --revision $ABIR
+link "$Q4/gsq-rco-q4_k_s-abliterated" $PLE_Q8
 
 echo "== Strata engine builds (.strata)"
 # What setup.py 0.1.80 checks these files against, and why the names below look

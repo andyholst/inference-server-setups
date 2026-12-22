@@ -9,20 +9,21 @@ omits them — Hermes included.
 
 ## Files
 
-`model-presets/strata-aliases.yaml` holds the TWO route aliases the host carries — `strata` (131072) and
-`strata-256k` (262144). Both name the model the server is serving (each home's own `model.default` when
-`/v1/models` is unreachable), and the pair is a shortcut, not the model menu: the menu is the two provider rows,
-38 model ids at each context, and `model.provider: custom:strata-256k` resolves from the `providers:` entry with no
+`model-presets/strata-aliases.yaml` holds the THREE route aliases the host carries — `strata` (131072),
+`strata-256k` (262144) and `strata-512k` (524288). All three name the model the server is serving (each home's own `model.default` when
+`/v1/models` is unreachable), and the trio is a shortcut, not the model menu: the menu is the three provider rows,
+47 model ids at each context, and `model.provider: custom:strata-512k` resolves from the `providers:` entry with no
 alias at all. An earlier install wrote 48 aliases — one per build per context — which restated that menu a third
 time (`strata` was byte-identical to `strata-ud-iq3_xxs`, as was its `-256k` twin) and implied 38 builds were
 selectable when the server holds one at a time. `scripts/apply.sh` writes the aliases map wholesale, which is what
 purges them.
 
-**The 256K row is a claim about the running preset, not a licence.** `strata` (131072) and `strata-256k`
-(262144) are the same socket at two contexts; the 262144 figure is only true while the served model was
-launched with a `-256k` launch preset (`strata/launch-presets/*-256k.json`). Pick the 256K row against a 128K
+**The 256K/512K rows are claims about the running preset, not a licence.** `strata` (131072), `strata-256k`
+(262144) and `strata-512k` (524288) are the same socket at three contexts; the 262144 and 524288 figures are only
+true while the served model was launched with the matching `-256k` / `-512k` launch preset
+(`strata/launch-presets/*-256k.json` / `*-512k.json`). Pick the 256K row against a 128K
 run and the conversation is admitted to a window the server does not have — the repo's own
-`docs/loop-guards.md` failure shape. Check `/v1/models` (`max_model_len`) before trusting either number.
+`docs/loop-guards.md` failure shape. Check `/v1/models` (`max_model_len`) before trusting any of the numbers.
 
 **A `strata-terminal` box does not use :8080.** The repo's CB rows assume the engine front end on
 127.0.0.1:8080 (`strata serve`). Where the release Terminal runs instead — as on this host, on
@@ -41,41 +42,45 @@ hermes config set providers.strata-256k '{"name":"Strata Inkling 256k (local)","
 only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
 keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
 on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
-matches `model-presets/strata-aliases.yaml` alias for alias (2 aliases: `strata` at 131072, `strata-256k` at 262144).
-There are **two** custom providers — `strata` at 131072 and `strata-256k` at 262144 — and both list the
-same 38 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
-(`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those two blocks.
+matches `model-presets/strata-aliases.yaml` alias for alias (3 aliases: `strata` at 131072, `strata-256k` at 262144,
+`strata-512k` at 524288). There are **three** custom providers — `strata` at 131072, `strata-256k` at 262144 and
+`strata-512k` at 524288 — and all three list the
+same 47 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
+(`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those three blocks.
 
-**The two providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
+**The three providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
 `(base_url, credential, api_mode, extra_headers)`, and a group keeps only its FIRST row
 (`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed a
 single `strata` row of 38 ids at 131072 and `strata-256k` was simply absent — the 262144 set was unreachable from the
-picker. So `strata` names the socket `127.0.0.1` and `strata-256k` names it `localhost`: same loopback listener
-(`localhost` resolves `::1` first, that attempt is refused, the connect falls back — measured `200` from
-`127.0.0.1`), different grouping key, two rows. `scripts/apply.sh --hermes` writes exactly that pair; setting the two
-equal silently drops the 256K row from every home.
+picker. So `strata` names the socket `127.0.0.1`, `strata-256k` names it `localhost` and `strata-512k` names it
+`strata.localhost`: same loopback listener, three grouping keys, three rows. `strata.localhost` is a real
+`*.localhost` name — systemd-resolved answers it `::1` on this host, and the same refuse-then-fall-back
+behaviour measured `200` from it — `strata.localhost` is NOT a reserved spelling. `scripts/apply.sh --hermes`
+writes exactly that trio; setting any two
+equal silently drops that provider's row from every home.
 
 **Compaction follows the model you pick.** `compression.threshold_tokens` is unset (an absolute cap of 98304 stops a
-256K model at 37.5% of its window), so `threshold: 0.75` applies to the window the selected model resolves — 98304
-at 131072, 196608 at 262144. Every `auxiliary.*` task is `provider: auto` with no `model`, so compaction, title
+256K/512K model at 37.5% of its window), so `threshold: 0.75` applies to the window the selected model resolves — 98304
+at 131072, 196608 at 262144, 393216 at 524288. Every `auxiliary.*` task is `provider: auto` with no `model`, so compaction, title
 generation and memory rewrite run on the model that is selected instead of 404ing on a build the server is not
 serving; `delegation` carries no route, so children inherit the parent's. The window is resolved from an alias's
 `context_window` first, then the provider entry's `models.<id>.context_length` (or the entry-level
 `context_length`), matched on base URL. There is no `model_overrides` section: an earlier install wrote the same
 numbers four times over (four provider spellings — `strata`, `custom:strata`, `strata-256k`,
-`custom:strata-256k` — × 23 ids = 92 stanzas per home), and because the two providers differ in base-url spelling
-the URL-scoped lookup already answers correctly for both routes. Deleting the table was measured to leave every
-route's resolved window unchanged (262144 on the `localhost` row, 131072 on the `127.0.0.1` row).
+`custom:strata-256k` — × 23 ids = 92 stanzas per home), and because the three providers differ in base-url spelling
+the URL-scoped lookup already answers correctly for all routes. Deleting the table was measured to leave every
+route's resolved window unchanged (262144 on the `localhost` row, 524288 on the `strata.localhost` row, 131072 on the `127.0.0.1` row).
 
-No model id ever carries a `-256k` suffix. The server serves one id per build; an id like
+No model id ever carries a `-256k`/`-512k` suffix. The server serves one id per build; an id like
 `qwen4-35b-a3b-ud-q6_k_xl-256k` exists nowhere on it, so picking it answered
-`HTTP 404: … currently serving 'qwen4-35b-a3b-ud-q6_k_xl'`. The 256K context is carried by the provider
-(`context_length: 262144`) and by the `-256k` alias's `context_window`, never by the model id.
+`HTTP 404: … currently serving 'qwen4-35b-a3b-ud-q6_k_xl'`. The 256K/512K context is carried by the provider
+(`context_length: 262144` / `524288`) and by the `-256k` / `-512k` alias's `context_window`, never by the model id.
 
-A 262144 run is `strata-serve <row>-256k` (or `--context 262144`), which writes `--max-context 262144` into the
+A 262144 run is `strata-serve <row>-256k`, a 524288 run `strata-serve <row>-512k` (or `--context 262144` / `--context 524288`),
+which writes `--max-context 262144` / `524288` into the
 installed run config and into `args_written`; a 128K launch writes 131072 back. An alias's `context_window` must
 match whatever context the engine it points at is actually serving: use the `-256k` alias while the 256K row runs,
-the plain alias while the 128K row runs.
+the `-512k` alias while the 512K row runs, the plain alias while the 128K row runs.
 The README's "Using it from Hermes" has the per-profile command if another machine still disagrees with
 `/v1/models` → `max_model_len`.
 
@@ -84,7 +89,7 @@ The README's "Using it from Hermes" has the per-profile command if another machi
 `hermes config set` is the supported path (the file itself is protected from direct edits):
 
 ```sh
-K=model.aliases.strata        # or model.aliases.strata-256k
+K=model.aliases.strata        # or model.aliases.strata-256k / model.aliases.strata-512k
 # every home on this host: "" is the default profile, the rest live under profiles/
 for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-llm \
          llgenie-business-analyst llgenie-ci-pipelines-maintainer llgenie-documentation-maintainer \
@@ -100,10 +105,10 @@ for p in "" ai-matrix-trends hermes-llm llgenie-architect llgenie-tester local-l
 done
 ```
 
-Then select it per run: `hermes -p <profile> -m strata` (or `-m strata-256k`).
+Then select it per run: `hermes -p <profile> -m strata` (or `-m strata-256k` / `-m strata-512k`).
 
-`./scripts/apply.sh --hermes` is the whole thing in one call: it writes both providers
-(`strata` 131072, `strata-256k` 262144 — same ids, as `strata serve` spells them), the two route aliases, and the
+`./scripts/apply.sh --hermes` is the whole thing in one call: it writes all three providers
+(`strata` 131072, `strata-256k` 262144, `strata-512k` 524288 — same ids, as `strata serve` spells them), the three route aliases, and the
 served model as each home's `model.default`/`model.provider`/`model.context_window`, then re-reads `/v1/models` and
 fails if any home's default is an id the server would 404.
 

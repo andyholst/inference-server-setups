@@ -23,16 +23,16 @@ form of what is below.
 
 ```sh
 ./scripts/apply.sh            # presets + model configs + wrapper + fetch scripts
-./scripts/apply.sh --hermes   # ... and both providers, both aliases, the served default, in every home
+./scripts/apply.sh --hermes   # ... and all three providers, all three aliases, the served default, in every home
 ./scripts/apply.sh --dry-run  # print what would be written, write nothing
-./scripts/apply.sh --verify   # read every home back: do both provider rows match the presets/engine?
+./scripts/apply.sh --verify   # read every home back: do all three provider rows match the presets/engine?
 ```
 
 | Flag | Effect |
 |---|---|
 | `--dry-run`, `-n` | report only |
-| `--hermes` | also write `providers.strata` / `providers.strata-256k`, the two route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
-| `--verify` | change nothing; read `providers.strata` and `providers.strata-256k` back from every home and fail (exit 1, naming the missing/unexpected id) unless both carry exactly the ids `served_ids` returns: the preset ids minus the builds the installed engine's `gsq_hidden` refuses on this host |
+| `--hermes` | also write `providers.strata` / `providers.strata-256k` / `providers.strata-512k`, the three route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
+| `--verify` | change nothing; read `providers.strata`, `providers.strata-256k` and `providers.strata-512k` back from every home and fail (exit 1, naming the missing/unexpected id) unless all three carry exactly the ids `served_ids` returns: the preset ids minus the builds the installed engine's `gsq_hidden` refuses on this host |
 
 What it writes, and from where:
 
@@ -59,14 +59,14 @@ strata-serve [<model>] [flags] [-- <serve flags>]
 ```
 
 `<model>` is a row number from `--list`, a name (`iq3_s`, `ud-q2_0`, `balanced`, `qwen4-35b-a3b-ud-q4_k_m`) or an
-entry with `-256k` / `--context 262144`. With no model it opens the picker (fzf, then gum, then numbers).
+entry with `-256k` / `-512k` / `--context 262144` / `--context 524288`. With no model it opens the picker (fzf, then gum, then numbers).
 
 ### Modes
 
 | Flag | What it does |
 |---|---|
-| `-l`, `--list` | every model at 128K and 256K with its state, quant/size, GGUF vs `.strata`, whether a run config exists, and its folder |
-| `--presets` | per row: is its 128K/256K launch preset there, current (`ok`), `ok-pending-config` (preset checked and right, run config not written yet), `missing`, `stale:<ctx>` or `wrong-model`; exits 1 when any row is red |
+| `-l`, `--list` | every model at 128K, 256K and 512K with its state, quant/size, GGUF vs `.strata`, whether a run config exists, and its folder |
+| `--presets` | per row: is its 128K/256K/512K launch preset there, current (`ok`), `ok-pending-config` (preset checked and right, run config not written yet), `missing`, `stale:<ctx>` or `wrong-model`; exits 1 when any row is red |
 | `--print-config <model>` | print the run config path and exit |
 | `--setup-only <model>` | run `strata install` for that row (verifies shards, cuts the pack) and **write the launch preset**, then stop — no server |
 | `-n`, `--dry-run` | print the `strata install` and `strata serve` commands, run neither |

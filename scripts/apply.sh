@@ -7,9 +7,10 @@
 #                                         download scripts (fetch-all.sh, fetch-qwen4.sh,
 #                                         fetch-inkling.sh, fetch-flashnext.sh, fetch-selfforge.sh)
 #                                         + DOWNLOAD-COMMANDS.md into ~/models
-#   ./scripts/apply.sh --hermes           also write the two providers (strata 131072, strata-256k 262144,
-#                                         the same model ids strata serve reports) and the two route
-#                                         aliases (strata, strata-256k) into the Hermes homes listed below
+#   ./scripts/apply.sh --hermes           also write the three providers (strata 131072, strata-256k 262144,
+#                                         strata-512k 524288, the same model ids strata serve reports) and
+#                                         the three route aliases (strata, strata-256k, strata-512k) into the
+#                                         Hermes homes listed below
 #                                         then verify every home's model.default against /v1/models.
 #                                         One `hermes` call per key per home: 19 homes take ~2-4 minutes.
 #
@@ -98,7 +99,7 @@ for fam, model in sorted(pairs):
 PY
 }
 
-# --verify: read every home back and compare its two strata provider rows with served_ids().
+# --verify: read every home back and compare its three strata provider rows with served_ids().
 # This is the check that was missing when a provider could sit at an older build list: the ids
 # and the context_length must match what the presets and the installed engine offer right now.
 verify_providers() {
@@ -106,7 +107,7 @@ verify_providers() {
   bad=0 n=0
   for vp in "" $PROFILES; do
     vflag=""; [ -n "$vp" ] && vflag="-p $vp"
-    for pair in strata:131072 strata-256k:262144; do
+    for pair in strata:131072 strata-256k:262144 strata-512k:524288; do
       pname=${pair%%:*}; pctx=${pair##*:}
       got=$(hermes $vflag config get "providers.$pname" 2>/dev/null | python3 -c '
 import re, sys
@@ -278,8 +279,9 @@ for d in $DOWNLOADS; do
   copy "$ROOT/models/$d" "$MODELS_DIR"
 done
 
-# The alias layer is deliberately TWO entries -- `strata` (131072) and `strata-256k`
-# (262144) -- and both name the model the server is actually serving. The model menu is the
+# The alias layer is deliberately THREE entries -- `strata` (131072), `strata-256k`
+# (262144) and `strata-512k` (524288) -- and all three name the model the server is
+# actually serving. The model menu is the
 # providers block below (one id per build, at each context, one picker row per context); a per-model
 # alias per context repeated that menu a third time (48 aliases, 9 KB per home, and `strata`
 # was byte-identical to `strata-ud-iq3_xxs`, as was its -256k twin) and implied a choice the
@@ -310,7 +312,7 @@ set_aliases() {   # set_aliases <profile flag or ""> [<model id>]
     if [ -z "$amodel" ]; then echo "hermes ${aflag:-default}: no model.default, aliases skipped" >&2; return 0; fi
   fi
   if [ "$DRY" = 1 ]; then
-    echo "hermes $aflag config set model.aliases {strata, strata-256k} -> $amodel at 131072 / 262144"
+    echo "hermes $aflag config set model.aliases {strata, strata-256k, strata-512k} -> $amodel at 131072 / 262144 / 524288"
     return
   fi
   ablock=$(python3 - "$amodel" <<'PY'
@@ -319,13 +321,14 @@ m = sys.argv[1]
 def entry(ctx):
     return {"model": m, "provider": "custom", "base_url": "http://127.0.0.1:8080/v1",
             "key_env": "STRATA_API_KEY", "context_window": ctx}
-print(json.dumps({"strata": entry(131072), "strata-256k": entry(262144)}, sort_keys=True))
+print(json.dumps({"strata": entry(131072), "strata-256k": entry(262144),
+                  "strata-512k": entry(524288)}, sort_keys=True))
 PY
 )
   # writing the map WHOLESALE also purges any per-model alias an older apply left behind
   # shellcheck disable=SC2086
   hermes $aflag config set model.aliases "$ablock" --force >/dev/null
-  echo "hermes ${aflag:-default}: model.aliases -> strata / strata-256k on $amodel"
+  echo "hermes ${aflag:-default}: model.aliases -> strata / strata-256k / strata-512k on $amodel"
 }
 
 # the top-level default has to name a SERVED model: any other id answers
@@ -333,7 +336,9 @@ PY
 # agree with the context the server reports.
 align_default() {   # align_default <profile flag or ""> <model id> <context>
   dflag=$1; dmodel=$2; dctx=$3
-  if [ "$dctx" -ge 262144 ]; then dprov=custom:strata-256k; else dprov=custom:strata; fi
+  if [ "$dctx" -ge 524288 ]; then dprov=custom:strata-512k
+  elif [ "$dctx" -ge 262144 ]; then dprov=custom:strata-256k
+  else dprov=custom:strata; fi
   if [ "$DRY" = 1 ]; then
     echo "hermes $dflag config set model.default $dmodel, model.provider $dprov, model.context_window $dctx"
     return
@@ -544,9 +549,11 @@ if [ "$HERMES" = 1 ]; then
   fi
   set_provider "" strata 131072 http://127.0.0.1:8080/v1
   set_provider "" strata-256k 262144 http://localhost:8080/v1
+  set_provider "" strata-512k 524288 http://strata.localhost:8080/v1
   for p in $PROFILES; do
     set_provider "-p $p" strata 131072 http://127.0.0.1:8080/v1
     set_provider "-p $p" strata-256k 262144 http://localhost:8080/v1
+    set_provider "-p $p" strata-512k 524288 http://strata.localhost:8080/v1
   done
   set_aliases "" "$MODEL"
   if [ -n "$SERVED_CTX" ]; then align_default "" "$MODEL" "$SERVED_CTX"; fi
@@ -642,11 +649,12 @@ Next:
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither
   strata-serve --verify           # start each downloaded model, check /health, stop it, next
   # every model is written at >=128K context and without pictures (--vision no); each
-  # model has a 128K and a 256K launch preset (and a 128K / -256k Hermes alias)
+  # model has 128K, 256K and 512K launch presets (and 128K / -256k / -512k Hermes aliases)
   strata launch --preset "UD-IQ3_XXS 128K" --no-tui       # one preset per model per context, engine-derived
   strata launch --preset "UD-IQ3_XXS 256K" --no-tui       # 262144 context, same model and engine flags
-  strata-serve --presets           # per row: is its 128K/256K preset there, current, or missing?
-  strata-serve ud-iq3_xxs-256k    # the 256K row (or -n gsq-rco-iq2_s-256k, or --context 262144 gsq-rco-iq2_s)
+  strata launch --preset "UD-IQ3_XXS 512K" --no-tui       # 524288 context, same model and engine flags
+  strata-serve --presets           # per row: is its 128K/256K/512K preset there, current, or missing?
+  strata-serve ud-iq3_xxs-256k    # the 256K row (or -512k, or --context 262144/524288 <model>)
   curl -s http://127.0.0.1:8080/v1/models | head -c 200
   curl -s http://127.0.0.1:8080/props | head -c 400                    # n_ctx + the server's sampling defaults
 

@@ -6,7 +6,7 @@ It runs models that normally need a server — Qwen3.8-Flash-Next (125B paramete
 n-gram table) and its Swift 1.5 fine-tune, Qwen4-35B-A3B, Inkling-2-Mini, Ornith-1.5-35B-A3B and Mistral 5 Nano NemoChonk-Nano-95B-A7B — on **one laptop
 GPU with 16 GiB of VRAM and 62 GiB of RAM**, and exposes them as an OpenAI- and Anthropic-compatible endpoint on
 `http://127.0.0.1:8080/v1`. Hermes (or any client)
-talks to it with a model id, at 128K or 256K context, with no cloud in the path.
+talks to it with a model id, at 128K, 256K or 512K context, with no cloud in the path.
 
 What this repo adds on top of the engine: the model menu, the run configs that make those builds behave (sampling,
 loop guards, context), the wrapper that lists/configures/serves/verifies/tunes them, the downloaders that keep
@@ -44,9 +44,9 @@ Because the artifact is the **configuration**, and the configuration is where th
   of the intended config is how that gets caught.
 - **Files move upstream.** Quants get re-cut, a repo swaps a shard, a tier becomes v3. The downloaders pin revisions,
   diff them run to run (`~/models/.revisions`) and verify size and sha256 afterwards.
-- **Hermes wiring has sharp edges.** Two providers collapse into one picker row when they share a `base_url`
-  spelling; a `-256k` model id 404s because the server serves one id; compaction pinned to one build id silently
-  compacts a 256K window at 37.5 %. Each of those cost a debugging session and is now written down once.
+- **Hermes wiring has sharp edges.** Providers collapse into one picker row when they share a `base_url`
+  spelling; a `-256k`/`-512k` model id 404s because the server serves one id; compaction pinned to one build id silently
+  compacts a 256K/512K window at 37.5 %. Each of those cost a debugging session and is now written down once.
 - **A 51B-row n-gram table is 28.8 GB.** It is identical across builds, so the download plan stores it once and links
   it — knowledge that lives in the scripts, not in a chat log.
 - **Loop guards are empirical.** Long agentic replies degenerated until the sampling block, the 2048-token penalty
@@ -56,7 +56,7 @@ Because the artifact is the **configuration**, and the configuration is where th
 
 | Piece | What it is for |
 |---|---|
-| `strata/launch-presets/` (80) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
+| `strata/launch-presets/` (147) | one preset per build per context: `strata launch --preset "<id> 128K"` starts exactly the setup that was measured |
 | `strata/model-configs/` | the installed run configs, carrying the sampling block and loop guards per build |
 | `scripts/strata-serve` | list what is on disk with a state (`READY`/`PARTIAL`/`ABSENT`), write a run config, serve, verify, tune, keep presets current |
 | `models/fetch-*.sh` + `DOWNLOAD-COMMANDS.md` | complete, resumable, revision-pinned downloads with the shared-table dedupe |

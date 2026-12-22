@@ -18,13 +18,14 @@
 #
 # Usage:
 #   strata-serve                        pick a model from a list (fzf/gum/numbered);
-#                                       every model appears twice: 128K and 256K
+#                                       every model appears three times: 128K, 256K
+#                                       and 512K
 #   strata-serve <model> [serve flags]  start one directly, e.g.
 #                                       strata-serve gsq-rco-iq2_s --port 8080
 #                                       (defaults to 128K; add -256k, e.g.
-#                                       gsq-rco-iq2_s-256k, for 256K)
-#   strata-serve --list                 show every model at 128K and 256K, and
-#                                       whether it is ready
+#                                       gsq-rco-iq2_s-256k, for 256K, -512k for 512K)
+#   strata-serve --list                 show every model at 128K, 256K and 512K,
+#                                       and whether it is ready
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
 #   strata-serve --setup-only <model>   write the run config (parameters) and its launch preset, then stop
@@ -97,6 +98,21 @@ ENTRIES=(
   "qwen4-35b-a3b|GSQ-RCO-Q3_K_XL|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q3_k_xl|Qwen4-35B-A3B-GSQ-RCO-Q3_K_XL-00001-of-00002.gguf||Q3_K_XL 18.8 GB"
   "qwen4-35b-a3b|GSQ-RCO-Q3_K_XXS|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q3_k_xxs|Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf||Q3_K_XXS 14.5 GB"
   "qwen4-35b-a3b|GSQ-RCO-Q4_K_S|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q4_k_s|Qwen4-35B-A3B-GSQ-RCO-Q4_K_S-00001-of-00002.gguf||Q4_K_S 20.9 GB"
+  # AtomicChat's uncensored v6 builds (control 0.1.89 ATOMIC_BUILDS, added 2026-12-20):
+  # the eight AD quants, all files at the repo root; the Q8_0 shard carries no "AD-"
+  # in its name, the other seven do. Sizes are the engine's own shard-1 pins.
+  "qwen4-35b-a3b|AD-Uncensored-IQ2_XXS|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-iq2_xxs|Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00001-of-00002.gguf||AD IQ2_XXS 11.6 GB"
+  "qwen4-35b-a3b|AD-Uncensored-IQ2_XS|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-iq2_xs|Qwen4-35B-A3B-Uncensored-AD-IQ2_XS-00001-of-00002.gguf||AD IQ2_XS 12.7 GB"
+  "qwen4-35b-a3b|AD-Uncensored-IQ3_S|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-iq3_s|Qwen4-35B-A3B-Uncensored-AD-IQ3_S-00001-of-00002.gguf||AD IQ3_S 19.6 GB"
+  "qwen4-35b-a3b|AD-Uncensored-IQ4_XS|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-iq4_xs|Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf||AD IQ4_XS 22.6 GB"
+  "qwen4-35b-a3b|AD-Uncensored-Q4_K_M|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-q4_k_m|Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf||AD Q4_K_M 24.5 GB"
+  "qwen4-35b-a3b|AD-Uncensored-Q5_K_M|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-q5_k_m|Qwen4-35B-A3B-Uncensored-AD-Q5_K_M-00001-of-00002.gguf||AD Q5_K_M 28.3 GB"
+  "qwen4-35b-a3b|AD-Uncensored-Q6_K|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-q6_k|Qwen4-35B-A3B-Uncensored-AD-Q6_K-00001-of-00002.gguf||AD Q6_K 32.4 GB"
+  "qwen4-35b-a3b|AD-Uncensored-Q8_0|gguf|qwen4/qwen4-35b-a3b/ad-uncensored-q8_0|Qwen4-35B-A3B-Uncensored-Q8_0-00001-of-00002.gguf||AD Q8_0 38.2 GB"
+  # Abiray's abliterated Q4_K_S (control 0.1.89 ABIRAY_BUILDS): ISTA's K-quant Q4_K_S
+  # with 78 middle-layer tensors abliterated; its own file name puts "Uncensored"
+  # first, where SC117's abliterated rows put the quant first.
+  "qwen4-35b-a3b|GSQ-RCO-Q4_K_S-abliterated|gguf|qwen4/qwen4-35b-a3b/gsq-rco-q4_k_s-abliterated|Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q4_K_S-00001-of-00002.gguf||Q4_K_S abliterated 21.1 GB"
   "qwen4-35b-a3b|UkisAI-GSQ-RCO-IQ2_S|gguf|qwen4/qwen4-35b-a3b/ukisai-gsq-rco-iq2_s|Swift-Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf||Swift IQ2_S 13.4 GB"
   "qwen4-35b-a3b|UkisAI-GSQ-RCO-Q2_K_XL|gguf|qwen4/qwen4-35b-a3b/ukisai-gsq-rco-q2_k_xl|Swift-Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf||Swift Q2_K_XL 14.5 GB"
   "qwen4-35b-a3b|UkisAI-GSQ-RCO-IQ3_XXS|gguf|qwen4/qwen4-35b-a3b/ukisai-gsq-rco-iq3_xxs|Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf||Swift IQ3_XXS 15.5 GB"
@@ -145,17 +161,19 @@ ENTRIES=(
   # own update (.v2-old + .v3-update) is what replaces it.
 )
 
-# The list above is the set of served models (40 builds, the ones setup.py offers for
+# The list above is the set of served models (49 builds, the ones setup.py offers for
 # the four families wired here plus Swift 1.5, Ornith-1.5-35B-A3B and Mistral 5 Nano
-# NemoChonk-Nano-95B-A7B: 24 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5,
-# 4 Ornith, 2 NemoChonk); each one is listed twice, at 128K (131072, the context
-# every model has always served at) and at 256K (262144). Keeping the 128K rows
-# first preserves their numbers (01..40) and the 256K rows follow in the same
-# order, so both contexts exist side by side for every model.
+# NemoChonk-Nano-95B-A7B: 33 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5,
+# 4 Ornith, 2 NemoChonk); each one is listed three times, at 128K (131072, the
+# context every model has always served at), at 256K (262144) and at 512K (524288,
+# the context the engine's CONTEXTS table adds). Keeping the 128K rows first
+# preserves their numbers (01..49), and the 256K and 512K rows follow in the same
+# order, so all three contexts exist side by side for every model.
 BASE_ENTRIES=("${ENTRIES[@]}")
 ENTRIES=()
 for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|131072"); done
 for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|262144"); done
+for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|524288"); done
 unset BASE_ENTRIES __row
 
 # A row with the wrong number of fields would leak one of them into the setup
@@ -205,6 +223,7 @@ ctx_label() {
   case "$1" in
     131072) printf '128K' ;;
     262144) printf '256K' ;;
+    524288) printf '512K' ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -212,6 +231,7 @@ ctx_slug() {
   case "$1" in
     131072) printf '128k' ;;
     262144) printf '256k' ;;
+    524288) printf '512k' ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -466,7 +486,7 @@ row_line() {  # index
 
 print_list() {
   printf '%-4s %-11s %-16s %-16s %-4s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'CTX' 'FILES' 'CONFIG' 'FOLDER'
-  local i half=$(( ${#ENTRIES[@]} / 2 )) b
+  local i third=$(( ${#ENTRIES[@]} / 3 )) b
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
   if [ ${#ENGINE_HIDDEN[@]} -gt 0 ]; then
     printf '\nhidden by this engine (not offered on this card, so not pickable):\n'
@@ -474,8 +494,8 @@ print_list() {
       printf '  qwen4-35b-a3b-%s  %s\n' "$b" "${ENGINE_HIDDEN[$b]}"
     done
   fi
-  printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K (add -256k to a name, or --context 262144)\ndownloads still running: tail -f %s/fetch.log\n' \
-    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$half" $((half + 1)) "${#ENTRIES[@]}" "$MODELS_ROOT"
+  printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K, %02d-%02d at 512K (add -256k or -512k to a name, or --context 262144/524288)\ndownloads still running: tail -f %s/fetch.log\n' \
+    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$third" $((third + 1)) $((2 * third)) $((2 * third + 1)) "${#ENTRIES[@]}" "$MODELS_ROOT"
 }
 
 # Every word of a selector (split on - / _ and space) has to appear in the row's
@@ -497,7 +517,8 @@ selector_names_row() {  # low-selector, key
 
 # Match a command-line selector against a model: exact model name, exact
 # "family/<folder>", exact folder name, or a unique substring of those.
-# Every model exists at 128K and 256K; the selector narrows the context:
+# Every model exists at 128K, 256K and 512K; the selector narrows the context:
+#   - a "512k"/"524288" token (or -512k suffix) picks the 512K row,
 #   - a "256k"/"262144" token (or -256k suffix) picks the 256K row,
 #   - a "128k"/"131072" token picks the 128K row,
 #   - otherwise an explicit --context picks its row, else 128K is the default.
@@ -519,6 +540,7 @@ resolve_selector() {
   for t in $(printf '%s' "$low" | tr -- '-/_' '   '); do
     case "$t" in
       128k | 131072) req=131072 ;;
+      512k | 524288) req=524288 ;;
       256k | 262144) req=262144 ;;
     esac
   done
@@ -685,7 +707,7 @@ ensure_config() {  # index
   cfgtag=$(cfg_tag_for "$rel")
   if cfg=$(config_for "$family" "$model" "$cfgtag"); then
     # One run config serves one model at one context: when the row asks for the
-    # other context (128K vs 256K), rewrite it with --context for that row.
+    # other context (128K, 256K or 512K), rewrite it with --context for that row.
     curctx=$(config_ctx "$cfg")
     if [ -n "$curctx" ] && [ "$curctx" != "$CTX" ]; then
       printf '==> %s run config is written for %s context; rewriting it for %s\n' \
@@ -963,9 +985,10 @@ if [ "$VERIFY" -eq 1 ]; then
   exit $((vfail > 0))
 fi
 
-# --presets: does every model this wrapper serves have its launch preset at both
-# 128K and 256K, and does the preset's context and model match the row it belongs
-# to? Presets are what `strata launch --preset "<name>"` starts, so a missing, stale
+# --presets: does every model this wrapper serves have its launch preset at
+# 128K, 256K and 512K, and does the preset's context and model match the row
+# it belongs to? Presets are what `strata launch --preset "<name>"` starts, so a
+# missing, stale
 # or mislabelled one is a second path to the same model that would start it
 # differently. Every row is measured, including the ones whose run config setup has
 # not written yet (they report ok-pending-config: the preset is there and correct,
@@ -1012,7 +1035,8 @@ if [ "$TUNE" -eq 1 ]; then
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
       IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
       case "$FAMILY" in inkling*) continue ;; esac
-      # tune syncs 128K presets only; the 256K twin is the same settings at 262144
+      # tune syncs 128K presets only; the 256K and 512K twins are the same
+      # settings at 262144 and 524288
       [ "$RCTX" = "$MIN_CONTEXT" ] || continue
       tidx+=("$i")
     done
@@ -1135,7 +1159,7 @@ fi
 
 IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT ROW_CTX <<<"${ENTRIES[$idx]}"
 # an explicit --context wins over the row's own context; otherwise the row
-# chosen (128K by default, or a -256k row) is what the run config is written for
+# chosen (128K by default, or a -256k/-512k row) is what the run config is written for
 if [ -z "$CTX_EXPLICIT" ]; then CTX=$ROW_CTX; fi
 STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
 
@@ -1205,9 +1229,9 @@ if [ "$SETUP_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-# `strata launch --preset "<name>"` is the other way into the same model, so its 128K
-# preset has to exist and carry this run config's engine flags: write it from them the
-# first time and leave an existing one alone.
+# `strata launch --preset "<name>"` is the other way into the same model, so its preset
+# at the row's context has to exist and carry this run config's engine flags: write it
+# from them the first time and leave an existing one alone.
 ensure_preset "$FAMILY" "$MODEL" "$cfg" || true
 
 # One port serves one model. If the port is already taken, refuse to start a

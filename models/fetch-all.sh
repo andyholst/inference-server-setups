@@ -107,7 +107,9 @@ FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
 SW_FN=ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF
 ORN_REPO=ornith-ai/Ornith-1.5-35B-A3B-GGUF
 NEM_REPO=strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO" "$NEM_REPO")
+ATOM_Q4=AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+ABIR_Q4=Abiray/Qwen4-35B-A3B-GSQ-RCO-Uncensored-abliterated-GGUF
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO" "$NEM_REPO" "$ATOM_Q4" "$ABIR_Q4")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   3260a77d6f04ad2a5b227b1915b6a1d148140fad
@@ -123,6 +125,8 @@ FALLBACK=(
   99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d
   12393612fd4f730ff5aadc23e9b8f9648aa49ceb
   d3b310494081437ae27c6617e733d733ce43a098
+  c2fc3f679f1b67e461fb304a25985f73804dfbf5
+  8146eb9103ec713fe1b0d34d8d3e93a90283e2ff
 )
 
 declare -A SHA
@@ -309,6 +313,41 @@ EOF
     dl "qwen4 ukisai-gsq-rco-$lc" "$q" "$UKIS_Q4" "$f"
     link_q4 "$q" "$PLE_Q8"
   done
+  # AtomicChat's uncensored v6 builds (control 0.1.89 ATOMIC_BUILDS): all eight quants,
+  # every file at the repo root; the Q8_0 shard name carries no "AD-", the other seven
+  # do. PLE table follows the engine's own GGUF_QUANTS pins per quant family.
+  for name in IQ2_XXS IQ2_XS IQ3_S IQ4_XS Q4_K_M Q5_K_M Q6_K Q8_0; do
+    lc=$(echo "$name" | tr 'A-Z' 'a-z')
+    q=$Q4/ad-uncensored-$lc
+    if [ "$name" = Q8_0 ]; then
+      f=Qwen4-35B-A3B-Uncensored-Q8_0-00001-of-00002.gguf; ple=$PLE_Q8
+    else
+      f="Qwen4-35B-A3B-Uncensored-AD-$name-00001-of-00002.gguf"
+      case "$name" in
+        IQ2_XXS | IQ2_XS | IQ3_S) ple=$PLE_IQ4NL ;;
+        IQ4_XS | Q4_K_M | Q5_K_M) ple=$PLE_Q5 ;;
+        *) ple=$PLE_Q8 ;;
+      esac
+    fi
+    [ "$MODE" = check ] || mkdir -p "$q"
+    has_file "$ATOM_Q4" "$f" || { warn "$ATOM_Q4 no longer ships $f"; continue; }
+    adopt "$q" "$f"
+    dl "qwen4 ad-uncensored-$lc" "$q" "$ATOM_Q4" "$f"
+    link_q4 "$q" "$ple"
+  done
+  # Abiray's abliterated Q4_K_S (control 0.1.89 ABIRAY_BUILDS): ISTA's K-quant with
+  # 78 middle-layer tensors abliterated, served as GSQ-RCO-Q4_K_S-abliterated; the
+  # file name puts "Uncensored" first and the engine pins the Q8_0 PLE table.
+  f=Qwen4-35B-A3B-Uncensored-GSQ-RCO-Q4_K_S-00001-of-00002.gguf
+  q=$Q4/gsq-rco-q4_k_s-abliterated
+  if has_file "$ABIR_Q4" "$f"; then
+    [ "$MODE" = check ] || mkdir -p "$q"
+    adopt "$q" "$f"
+    dl "qwen4 gsq-rco-q4_k_s-abliterated" "$q" "$ABIR_Q4" "$f"
+    link_q4 "$q" "$PLE_Q8"
+  else
+    warn "$ABIR_Q4 no longer ships $f"
+  fi
   # llama.cpp MTP / dflash drafters, published under MTP/ in the unsloth repo (0.24-3.76 GB). They
   # are what the "llama.cpp + MTP" speedups in the 0.2.32 notes measure; the Strata engine carries
   # its own MTP.strata sidecar, so these are opt-in for the llama.cpp lane only.

@@ -18,19 +18,19 @@ context, served on `127.0.0.1:8080` with an OpenAI-compatible API, and selectabl
 | **Ornith-1.5-35B-A3B** | 35B total / 3B active MoE (qwen35moe), 21.7–37.8 GB per build | a second 35B-A3B family with its own tokenizer; Q4_K_M through Q8_0 |
 | **Mistral 5 Nano NemoChonk-Nano-95B-A7B** | 95B total / 6.7B active, `.strata` packs Ultra (47.2 GiB) and Compact (35.5 GiB) | Mistral 5's Nano MoE; native 262K context, DMTP5 drafter and Vision shard, experts placed by the engine (VRAM / RAM / SSD) |
 
-All six are MoE models, all are wired at 128K and 256K, and all run because Strata treats the machine as a
+All six are MoE models, all are wired at 128K, 256K and 512K, and all run because Strata treats the machine as a
 memory hierarchy: VRAM caches the most-used experts, RAM holds all of them with the CPU computing the missing ones in
 parallel, and the SSD holds the n-gram table the model reads a few rows of per token. What that buys, what it costs,
 and what each quant/tier name means: [docs/why.md](docs/why.md) and [docs/setups.md](docs/setups.md).
 
 ## What it gives you
 
-- **A menu of ready builds** from `~/models` at 128K and 256K — 40 builds × 2 contexts, one picker row each.
+- **A menu of ready builds** from `~/models` at 128K, 256K and 512K — 49 builds × 3 contexts, one picker row each.
 - **`strata-serve`** — lists what is on disk, writes a model's run config, serves it on `:8080`, verifies it, tunes it.
 - **Run configs that encode the operating experience** — one generation per tier, the anti-repetition sampling block
   and loop guards that keep long agentic replies from degenerating.
-- **Hermes wiring** — two providers (`strata` 128K, `strata-256k` 256K) and two route aliases in every home, with
-  compaction that follows the model you pick.
+- **Hermes wiring** — three providers (`strata` 128K, `strata-256k` 256K, `strata-512k` 512K) and three route
+  aliases in every home, with compaction that follows the model you pick.
 - **Downloaders that pin and verify** — `models/fetch-*.sh`, `models/DOWNLOAD-COMMANDS.md`, `docs/getting-models.md`.
 - **Measured records** — [docs/benchmarks.md](docs/benchmarks.md) and `scripts/bench.sh` for your own build.
 
@@ -46,13 +46,13 @@ git clone https://github.com/andyholst/inference-server-setups && cd inference-s
 
 ./scripts/apply.sh --dry-run     # what would land where
 ./scripts/apply.sh --hermes      # presets + run configs + strata-serve (~/bin) + fetch scripts (~/models)
-                                 # + both providers in every Hermes home
-./scripts/apply.sh --verify      # read every home back: both provider rows must carry the ids the
+                                 # + all three providers in every Hermes home
+./scripts/apply.sh --verify      # read every home back: all three provider rows must carry the ids the
                                  # presets and the installed engine offer (exit 1 when one does not)
 
 strata-serve --list              # what is on disk: READY rows are runnable, ABSENT ones need a download
 strata-serve                     # picker: writes that build's run config and serves it on :8080
-hermes -m strata                 # use the served model from Hermes (or -m strata-256k)
+hermes -m strata                 # use the served model from Hermes (or -m strata-256k / -m strata-512k)
 ```
 
 No models yet? `./models/fetch-all.sh` downloads the whole set resumably (`--check` lists what is missing,
@@ -67,7 +67,7 @@ codes: [docs/scripts.md](docs/scripts.md).
 
 ```
 strata/
-  launch-presets/*.json                 one preset per build per context (80). Vision off, plus the engine
+  launch-presets/*.json                 one preset per build per context (147). Vision off, plus the engine
                                         flags that build's run config was written with. `strata launch
                                         --preset "<model id> 128K"` looks one up by slug; `strata-serve
                                         --presets` reports any missing or stale for its row.
@@ -78,15 +78,17 @@ strata/
                                         the `strata tune auto` record for the IQ3_S sweep (--spec 3);
                                         apply.sh installs it into ~/.config/strata/presets/<id>.json
 hermes/
-  model-presets/strata-aliases.yaml     the two route aliases (strata 131072, strata-256k 262144; endpoint only)
-  model-presets/strata-providers.yaml   the two custom providers, each listing the model ids strata serve reports
+  model-presets/strata-aliases.yaml     the three route aliases (strata 131072, strata-256k 262144,
+                                        strata-512k 524288; endpoint only)
+  model-presets/strata-providers.yaml   the three custom providers, each listing the model ids strata serve reports
   profile-default.yaml                  sanitized default-profile inference config (no keys/paths)
 scripts/
   apply.sh                              installs the presets, run configs, wrapper and download scripts, then
-                                        writes both providers, both aliases and the served default into every
-                                        home and verifies each home's model.default against /v1/models
-  strata-serve                          the non-TUI picker: lists the builds in ~/models at both contexts,
-                                        writes the picked model's run config (and its launch preset), serves it
+                                        writes all three providers, all three aliases and the served default into
+                                        every home and verifies each home's model.default against /v1/models
+  strata-serve                          the non-TUI picker: lists the builds in ~/models at all three
+                                        contexts, writes the picked model's run config (and its launch
+                                        preset), serves it
   setup-mlx-server.sh                   installs the MLX lane: mlx-lm from git main over the packaged
                                         Vulkan MLX (--no-deps --target), probes the GPU and qwen4_exp,
                                         and writes the `mlx-server` launcher to ~/.local/bin
@@ -191,7 +193,7 @@ engine reads that as a crashed update and restores it over the current pack on t
 ```sh
 ./scripts/apply.sh --dry-run     # show what would change
 ./scripts/apply.sh               # presets + model configs + strata-serve (~/bin) + the download scripts (~/models)
-./scripts/apply.sh --hermes      # also write both providers, both aliases and the served default into all 19 homes
+./scripts/apply.sh --hermes      # also write all three providers, all three aliases and the served default into all 19 homes
 ```
 
 Manual equivalent:
@@ -240,7 +242,7 @@ for a truncated file. None of those blocks `apply.sh` — the id appears in the 
 
 `~/bin/strata-serve` (kept here as `scripts/strata-serve`) is the non-TUI counterpart of `strata launch`: it lists
 the builds in `~/models` and, for the one picked, writes that model's run config and starts `strata serve --profile`.
-Rows 01-40 are the builds at 128K, 41-80 the same builds at 256K; what each row is made of:
+Rows 01-49 are the builds at 128K, 50-98 the same builds at 256K, 99-147 at 512K; what each row is made of:
 [docs/setups.md](docs/setups.md).
 
 ```sh
@@ -257,7 +259,7 @@ strata-serve --context 262144      # --context --kv --vision --mtp rebuild the r
 What it holds to, beyond the launcher's defaults:
 
 - **128K floor.** every install carries `--context`, 131072 by default; a smaller ask is refused, a bigger one is
-  written (`--context 262144`).
+  written (`--context 262144` or `524288`).
 - **Complete weights only.** a row is READY when the file the plan fetches is present, within 3 % of its size, and
   no `.incomplete`/`.part` is left beside it. Otherwise the run is refused before setup sees it — a truncated copy
   surfaces much later as `unsupported or truncated tensor`, after 27 GB of splitting.
@@ -290,21 +292,25 @@ providers:
   strata-256k:                  # the SAME ids at 262144, base_url spelled localhost
     base_url: http://localhost:8080/v1
     context_length: 262144
+  strata-512k:                  # the SAME ids at 524288, base_url spelled strata.localhost
+    base_url: http://strata.localhost:8080/v1
+    context_length: 524288
 
 model:
-  aliases:                      # two route aliases, not a per-build copy of the menu
+  aliases:                      # three route aliases, not a per-build copy of the menu
     strata:
       model: qwen4-35b-a3b-ukisai-gsq-rco-iq3_s   # whatever the server serves
       provider: custom
       base_url: http://127.0.0.1:8080/v1
       key_env: STRATA_API_KEY
-      context_window: 131072    # 262144 on the strata-256k alias
+      context_window: 131072    # 262144 on the strata-256k alias, 524288 on the strata-512k alias
 ```
 
-- **The two `base_url` values must differ by spelling.** `/model` groups `providers:` rows by
+- **The `base_url` values must differ by spelling.** `/model` groups `providers:` rows by
   `(base_url, credential, api_mode, extra_headers)` and keeps only the first of a group, so two identical spellings
-  make `strata-256k` disappear from the picker. `apply.sh --hermes` writes the split pair into every home.
-- **Two aliases, not one per build.** Per-model aliases restated the provider menu and implied a choice the server
+  make `strata-256k`/`strata-512k` disappear from the picker. `apply.sh --hermes` writes the three spellings
+  (`127.0.0.1`, `localhost`, `strata.localhost` — all reach the same `:8080`) into every home.
+- **Three aliases, not one per build.** Per-model aliases restated the provider menu and implied a choice the server
   never has — it serves one model at a time.
 - **`context_window` must match the running preset** (`/v1/models` → `max_model_len`). An alias claiming more lets
   a conversation run past the window; the oldest turns are dropped and the model starts looping.
@@ -314,7 +320,7 @@ server:
 
 | key | wrong shape | what `apply.sh` writes |
 | --- | --- | --- |
-| `compression.threshold_tokens` | absolute cap, e.g. 98304 — compacts 256K at 37.5 % of its window | unset; `threshold: 0.75` scales with the window (98304 at 131072, 196608 at 262144) |
+| `compression.threshold_tokens` | absolute cap, e.g. 98304 — compacts 256K at 37.5 % of its window | unset; `threshold: 0.75` scales with the window (98304 at 131072, 196608 at 262144, 393216 at 524288) |
 | `auxiliary.*` | pinned to one build id — every side call 404s while another build is served | `provider: auto`, no `model`: side calls run on the selected model |
 | `delegation.model` / `.provider` | pinned to a build id | empty: a child inherits the parent's route |
 
@@ -346,7 +352,7 @@ the server is serving. `hermes/README.md` has the full explanation of the preset
 | `docs/getting-models.md` | the manual route: layout contract, `hf` commands per family, verification, resume/repair, troubleshooting |
 | `docs/scripts.md` | every flag, env var and exit code of `apply.sh`, `strata-serve` and the four fetch scripts |
 | `models/DOWNLOAD-COMMANDS.md` | the pinned revision and exact `hf` command for every file in `~/models` |
-| `hermes/README.md` | what a Hermes model preset is, the two providers, why they differ by one `base_url` spelling |
+| `hermes/README.md` | what a Hermes model preset is, the three providers, why they differ by `base_url` spelling |
 | `docs/why.md` | what this setup does, why Strata, why the configs are worth recording, what is gained and what is not |
 | `docs/quants.md` | every build we fetch: size, what the quant is, and when to pick it (plus the non-weight files) |
 | `docs/setups.md` | the three model families: what each is for, what the quant/tier names mean, and which builds ship at which contexts |

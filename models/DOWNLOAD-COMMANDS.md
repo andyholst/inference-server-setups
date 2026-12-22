@@ -114,6 +114,33 @@ done
 ```
 13.4 / 14.5 / 15.5 / 16.6 GB — shard 1 only, Q8_0 PLE table linked.
 
+## Qwen4 — AtomicChat AD-Uncensored v8 re-quants (rev c2fc3f679f1b67e461fb304a25985f73804dfbf5, files at repo root)
+```sh
+M=c2fc3f679f1b67e461fb304a25985f73804dfbf5; R=AtomicChat/Qwen4-35B-A3B-AD-Uncensored-Q8-0000-v8-GGUF
+for n in IQ2_XXS IQ2_XS IQ3_S IQ4_XS Q4_K_M Q5_K_M Q6_K Q8_0; do
+  lc=$(echo $n | tr 'A-Z' 'a-z'); Q=$Q4/ad-uncensored-$lc; mkdir -p $Q
+  hf download $R Qwen4-35B-A3B-AD-Uncensored-$lc-00001-of-00002.gguf --revision $M --local-dir $Q
+  link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+done
+```
+11.6 / 12.7 / 19.6 / 22.6 / 24.5 / 28.3 / 32.4 / 38.2 GB — the refusal-free v6 re-quant in eight
+quants, one HF file per quant (the second shard is the shared PLE table). Each quant has its own PLE
+table published in the strata repo at rev 3a3404d04991a884613243d297b40d3144541289 (IQ2_XXS 11.5,
+IQ2_XS 12.3, IQ3_S 18.2, IQ4_XS 20.8, Q4_K_S 21.2, Q4_K_M 23.0, Q5_K_M 26.6, Q6_K 30.8, Q8_0 35.1 GB);
+the `link` above points at the shared **Q8_0** table, and any per-quant table can be fetched from
+`strata-engine/Qwen4-35B-A3B-AD-Uncensored-Q8-0000-<quant>-GGUF`. The Q8_0 shard carries no `AD-` in
+its name. The Q2_K_XL re-quant is Intel-Arc-only and not in the plan.
+
+## Qwen4 — Abiray GSQ-RCO-Q4_K_S-abliterated (rev 8146eb9103ec713fe1b0d34d8d3e93a90283e2ff, files at repo root)
+```sh
+B=8146eb9103ec713fe1b0d34d8d3e93a90283e2ff; R=Abiray/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S-abliterated-GGUF
+Q=$Q4/gsq-rco-q4_k_s-abliterated; mkdir -p $Q
+hf download $R Qwen4-35B-A3B-GSQ-RCO-Q4_K_S-abliterated-00001-of-00002.gguf --revision $B --local-dir $Q
+link $Q Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+```
+21.1 GB — 78 middle-layer tensors abliterated from the Q4_K_S K-quant, one HF file per build. The
+repo also publishes `Qwen4-35B-A3B-GSQ-RCO-Q4.gguf` (11.5 GB, rev d9731e65220499576a33788798928950473839b5).
+
 ## Qwen4 — Strata engine builds (.strata; rev 7075570aadec5c33168c9295521d032bc2b83c48)
 ```sh
 STRDIR=$HOME/models/qwen4/qwen4-35b-a3b-strata; mkdir -p $STRDIR/compact $STRDIR/balanced $STRDIR/ultra
