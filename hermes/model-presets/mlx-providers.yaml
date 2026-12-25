@@ -1,20 +1,25 @@
-# Hermes custom providers for the MLX lane — `mlx-server` on 127.0.0.1:8090, one per context.
+# Hermes custom providers for the MLX lane — `mlx-server` (omarchy-mlx engine) on port 8090, one per context.
 #
-# Model ids are what that server reports on /v1/models: mlx_lm.server names a model after the
-# `--model` argument it was started with, so a local pack's id IS its directory path (yml keys
-# quoted for that reason). `scripts/apply.sh --hermes-mlx` fills both blocks from
-# `mlx-server --list --json` (lane == "mlx"), so the ids always match what is on disk.
+# Model ids are what the server reports on /v1/models: the server names a model after the path it was
+# started with, so a local pack's id IS its directory path (yml keys quoted for that reason).
+# `scripts/apply.sh --hermes-mlx` fills the blocks from `mlx-server --list --json` plus the curated
+# `mlx/model-presets.json` (every preset path `~/models/mlx/<id>`), so the ids match what is on disk
+# and what fetch-mlx.sh can populate.
 #
-# Two blocks, same ids, different context — and, as with strata, the base_url spellings must
-# differ: Hermes groups `providers:` rows by (base_url, credential, api_mode, extra_headers) and
-# keeps only the first of a group, so two identical spellings would fold mlx-256k into mlx and the
-# 256K row would vanish from /model.
+# FOUR blocks, same ids, different context — and, as with strata, the base_url spellings must differ:
+# Hermes groups `providers:` rows by (base_url, credential, api_mode, extra_headers) and keeps only
+# the first of a group, so two identical spellings would fold mlx-256k / mlx-512k / mlx-1m into mlx
+# and those rows would vanish from /model.
 #
-# Context: 131072 is the default here because it is the one that fits everywhere the pack does
-# (KV is ~30 KiB/token on qwen4exp — 3.75 GiB at 128k, 7.5 GiB at 256k — on top of 24.7 GB of
-# 3-bit weights). The 4-bit pack (31.8 GB) needs a 48 GB+ machine with the GPU wired limit raised
-# before a 128k window is real; on this host it fails to load at all with
-# VK_ERROR_OUT_OF_DEVICE_MEMORY. `mlx-server` prints that fit warning before the load.
+#   mlx       131072   http://127.0.0.1:8090/v1       (128K — the default serve parameter list)
+#   mlx-256k  262144   http://localhost:8090/v1
+#   mlx-512k  524288   http://mlx.localhost:8090/v1
+#   mlx-1m    1048576  http://mlx-1m.localhost:8090/v1
+#
+# The alias's context_window must match the context the server was STARTED with: `mlx-server <pack>`
+# defaults to 128K (menu / --ctx 128k|256k|512k|1m; --edit changes every parameter). KV on Qwen4-35B is
+# ~20 KiB/token (3.75 GiB at 256K, 7.5 GiB at 512K, 15 GiB at 1M), on top of the weights — the 24.3 GB
+# 3-bit-text pack fits 128K+ on this M5 Pro's 31.15 GB Vulkan heap, the 4-bit packs do not fit at all.
 
 providers:
   mlx:
@@ -24,6 +29,8 @@ providers:
     discover_models: false
     key_env: MLX_API_KEY
     models:
+      "/home/asimov/models/mlx/qwen4-35b-a3b-3bit-text":
+        context_length: 131072
       "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
         context_length: 131072
       "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
@@ -36,8 +43,38 @@ providers:
     discover_models: false
     key_env: MLX_API_KEY
     models:
+      "/home/asimov/models/mlx/qwen4-35b-a3b-3bit-text":
+        context_length: 262144
       "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
         context_length: 262144
       "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
         context_length: 262144
     name: mlx-256k
+  mlx-512k:
+    api_mode: chat_completions
+    base_url: http://mlx.localhost:8090/v1
+    context_length: 524288
+    discover_models: false
+    key_env: MLX_API_KEY
+    models:
+      "/home/asimov/models/mlx/qwen4-35b-a3b-3bit-text":
+        context_length: 524288
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
+        context_length: 524288
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
+        context_length: 524288
+    name: mlx-512k
+  mlx-1m:
+    api_mode: chat_completions
+    base_url: http://mlx-1m.localhost:8090/v1
+    context_length: 1048576
+    discover_models: false
+    key_env: MLX_API_KEY
+    models:
+      "/home/asimov/models/mlx/qwen4-35b-a3b-3bit-text":
+        context_length: 1048576
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-3bit":
+        context_length: 1048576
+      "/home/asimov/models/selfforge/selfforge-35b-mlx-4bit":
+        context_length: 1048576
+    name: mlx-1m

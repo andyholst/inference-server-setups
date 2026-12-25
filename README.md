@@ -138,11 +138,22 @@ mlx-omarchy-serve catalog list            # the upstream curated catalog with me
 mlx-omarchy-serve recommend               # what fits this SoC
 mlx-server --presets                      # 62 repo presets: READY/ABSENT under ~/models/mlx, engine support
 mlx-server --support qwen4                # model_types the installed mlx-lm implements
+mlx-server --params qwen4-35b-a3b-3bit-text  # default serve parameter list (128K) + exact command
 ./models/fetch-mlx.sh --check             # the MLX download plan (Qwen4, Qwen3.8/3.5, Gemma 4, …)
 ./models/fetch-mlx.sh --only qwen4        # fetch a group (or an id); resumable, revision-diffed
 mlx-omarchy-serve serve mlx-community/Qwen4-35B-A3B-oQ4e-mtp --port 8090   # memory-admission server
-mlx-server qwen4-35b-a3b-oq4e-mtp         # the repo picker's route to the same pack (mlx_lm server)
+mlx-server qwen4-35b-a3b-3bit-text        # 128K default; context menu (128k/256k/512k/1m), --edit, --ctx
 ```
+
+`mlx-server` defaults to a **128K** serve parameter list (`--context 131072 --prefill-step-size 128
+--prompt-cache-size 0 --host 127.0.0.1 --port 8090`, plus `--weights-gib` from the preset/pack) and
+serves through omarchy-mlx's admission server; from a terminal it opens a context menu where Enter keeps
+128K, `--ctx 256k|512k|1m` changes it directly, `--edit` walks every parameter, and
+`mlx-server --params` prints the list and command to edit by hand.
+
+`apply.sh --hermes-mlx` wires the MLX lane into Hermes with four providers and four aliases — `mlx`
+(131072), `mlx-256k` (262144), `mlx-512k` (524288), `mlx-1m` (1048576) — on distinct base_url spellings
+(`127.0.0.1`, `localhost`, `mlx.localhost`, `mlx-1m.localhost`), the same shape as the strata quartet.
 
 `setup-mlx-server.sh` pins the upstream release (default `v0.7.58`, `OMARCHY_MLX_VERSION=vX` or
 `latest`), installs it under `~/.local/share/mlx-omarchy` with launchers in `~/.local/bin`, then

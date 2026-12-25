@@ -11,9 +11,17 @@ this file with it. The curated MLX presets live in mlx/model-presets.json (insta
                                      size, context, and which ones are READY on disk
     mlx-server --support [PATTERN]   the model_types the installed mlx-lm implements (from its own tree)
     mlx-server --check               engine/venv versions, GPU device, model types that must import
-    mlx-server                       picker (fzf, then gum, then a number) and serve the pick
-    mlx-server <preset|dir|hf-repo>  serve that model (a curated preset id resolves under ~/models/mlx/);
-                                     every other flag goes to mlx_lm server
+    mlx-server --params [TARGET]     print the default serve parameter list (128K context) + command and exit
+    mlx-server                       picker (fzf, then gum, then a number) and serve the pick; asks for the
+                                     context (128K default) and with --edit lets you change every parameter
+    mlx-server <preset|dir|hf-repo> [--ctx 128k|256k|512k|1m] [--edit] [flags]
+                                     serve that model through the omarchy-mlx admission server (fallback:
+                                     mlx_lm server); every other flag goes to the server
+
+The default serve parameter list is 128K context: --context 131072 --prefill-step-size 128
+--prompt-cache-size 0 --host 127.0.0.1 --port 8090 plus --weights-gib from the preset/pack. From a
+terminal the context menu opens (Enter keeps 128K); --ctx/--context changes it directly, --edit
+walks every parameter, --params prints the list and command.
 
 Support is decided by the engine, not by a list in a README: the model_type in a pack's config.json is
 resolved through mlx-lm's own MODEL_REMAPPING and then the module is imported. A pack whose module is
@@ -35,6 +43,165 @@ ICD = os.environ.get("MLX_SERVER_ICD", "")
 MODELS = Path(os.environ.get("MODELS_DIR") or Path.home() / "models")
 DEFAULT_PORT = int(os.environ.get("MLX_SERVER_PORT") or 8090)
 MLX_MODELS = MODELS / "mlx"
+CTX_TIERS = [(131072, "128K"), (262144, "256K"), (524288, "512K"), (1048576, "1M")]
+DEFAULT_CTX = int(os.environ.get("MLX_CONTEXT") or 131072)       # 128K, the default parameter list
+DEFAULT_PREFILL_STEP = int(os.environ.get("MLX_PREFILL_STEP_SIZE") or 128)
+
+
+def parse_ctx(value) -> int:
+    """131072, '131072', '128k', '256K', '512k', '1m' -> token count."""
+    if isinstance(value, int):
+        n = value
+    else:
+        s = str(value or "").strip().lower().replace("_", "").replace(",", "")
+        if not s:
+            return DEFAULT_CTX
+        mult = 1
+        if s.endswith("k"):
+            mult, s = 1024, s[:-1]
+        elif s.endswith("m"):
+            mult, s = 1048576, s[:-1]
+        try:
+            n = int(float(s) * mult)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"bad context {value!r}: use e.g. 128k, 256k, 512k, 1m or tokens")
+    if n < 512:
+        raise argparse.ArgumentTypeError(f"context {n} is too small")
+    return n
+
+
+def ctx_label(n: int) -> str:
+    for tokens, label in CTX_TIERS:
+        if tokens == n:
+            return label
+    return f"{n // 1024}K" if n % 1024 == 0 else str(n)
+
+
+def preset_for_model(model) -> dict | None:
+    """The preset row for a preset id or a resolved ~/models/mlx/<id> path."""
+    if not model:
+        return None
+    row = preset_by_id(str(model))
+    if row is not None:
+        return row
+    try:
+        p = Path(model).resolve()
+        for r in load_presets():
+            if preset_dir(r).resolve() == p:
+                return r
+    except Exception:
+        pass
+    return None
+
+
+def weights_gib_for(model: Path | str | None, row: dict | None, override: float | None = None) -> float | None:
+    if override is not None:
+        return float(override)
+    if row and row.get("size_gb"):
+        return float(row["size_gb"]) * 1e9 / 2**30
+    if model and Path(model).exists():
+        p = Path(model)
+        saf = sum(f.stat().st_size for f in p.glob("*.safetensors"))
+        if not saf:
+            saf = dir_size(p)
+        return saf / 2**30
+    return None
+
+
+def omarchy_serve_available() -> bool:
+    if "__omarchy_serve__" not in _cache:
+        rc, _out = _run("import mlx_omarchy_serve")
+        _cache["__omarchy_serve__"] = "1" if rc == 0 else ""
+    return bool(_cache["__omarchy_serve__"])
+
+
+def build_serve_argv(model: str, ctx: int, prefill: int, weights_gib: float | None,
+                     host: str, port: int, prompt_cache: int = 0,
+                     passthrough: list[str] | None = None) -> list[str]:
+    """The admitted omarchy-mlx serve argv (or the plain mlx_lm server fallback)."""
+    extra = list(passthrough or [])
+    if omarchy_serve_available():
+        argv = [PY, "-m", "mlx_omarchy_serve", "serve", model,
+                "--context", str(ctx), "--prefill-step-size", str(prefill),
+                "--prompt-cache-size", str(prompt_cache),
+                "--host", host, "--port", str(port), "--yes"]
+        if weights_gib is not None:
+            argv += ["--weights-gib", f"{weights_gib:.2f}"]
+        return argv + extra
+    # fallback: plain mlx_lm server has no context flag (serves the checkpoint's own window)
+    argv = [PY, "-m", "mlx_lm", "server", "--model", model,
+            "--host", host, "--port", str(port)]
+    return argv + extra
+
+
+def format_params(model: str, ctx: int, prefill: int, weights_gib: float | None,
+                  host: str, port: int, prompt_cache: int = 0) -> str:
+    wg = f"{weights_gib:.2f} GiB" if weights_gib is not None else "auto (checkpoint size)"
+    argv = build_serve_argv(model, ctx, prefill, weights_gib, host, port, prompt_cache)
+    cmd = " ".join(argv)
+    return "\n".join([
+        f"target          : {model}",
+        f"context         : {ctx} ({ctx_label(ctx)})",
+        f"prefill step    : {prefill} tokens per chunk",
+        f"weights         : {wg}",
+        f"prompt cache    : {prompt_cache}",
+        f"host:port       : {host}:{port}",
+        f"admitted server : {'mlx-omarchy-serve (omarchy-mlx budget)' if omarchy_serve_available() else 'mlx_lm server (fallback)'}",
+        f"command         : {cmd}",
+    ])
+
+
+def pick_context(default: int = DEFAULT_CTX) -> int:
+    """Interactive context menu (fzf -> gum -> numbered), Enter keeps the 128K default."""
+    opts = list(CTX_TIERS) + [(32768, "32K"), (65536, "64K")]
+    opts = sorted(set(opts), key=lambda x: x[0])
+    labels = [f"{lab:<6} {n:>8} tokens{'  (default)' if n == default else ''}" for n, lab in opts]
+    default_idx = [n for n, _ in opts].index(default) if default in [n for n, _ in opts] else 0
+    if shutil.which("fzf"):
+        p = subprocess.run(["fzf", "--prompt=MLX context> ", "--height=40%", "--header=Enter keeps the 128K default"],
+                           input="\n".join(labels), text=True, capture_output=True)
+        if p.returncode != 0 or not p.stdout.strip():
+            return default
+        return opts[labels.index(p.stdout.strip())][0]
+    if shutil.which("gum"):
+        p = subprocess.run(["gum", "choose", "--header", "MLX context (default 128K)"] + labels,
+                           text=True, capture_output=True)
+        if p.returncode != 0 or not p.stdout.strip():
+            return default
+        return opts[labels.index(p.stdout.strip())][0]
+    print("Select context (number, empty = 128K default):")
+    for i, lab in enumerate(labels, 1):
+        print(f"  {i:2d}) {lab}")
+    try:
+        raw = input(f"context [{ctx_label(default)}]> ").strip()
+    except (EOFError, KeyboardInterrupt):
+        return default
+    if not raw:
+        return default
+    try:
+        return parse_ctx(raw)
+    except argparse.ArgumentTypeError:
+        return opts[int(raw) - 1][0] if raw.isdigit() and 1 <= int(raw) <= len(opts) else default
+
+
+def edit_params(ctx: int, prefill: int, weights_gib: float | None, host: str, port: int,
+                prompt_cache: int) -> tuple[int, int, float | None, str, int, int]:
+    """Interactive edit of the serve parameter list; Enter keeps each default."""
+    def ask(label, default):
+        try:
+            raw = input(f"{label} [{default}]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return default
+        return raw or default
+
+    ctx = pick_context(ctx)
+    prefill = int(ask("prefill step (tokens per chunk)", prefill))
+    wraw = ask("weights (GiB)", f"{weights_gib:.2f}" if weights_gib is not None else "auto")
+    weights_gib = None if wraw == "auto" else float(wraw)
+    prompt_cache = int(ask("prompt cache entries", prompt_cache))
+    host = ask("host", host)
+    port = int(ask("port", port))
+    return ctx, prefill, weights_gib, host, port, prompt_cache
 
 
 def presets_path() -> Path:
@@ -70,8 +237,16 @@ def preset_by_id(pid: str) -> dict | None:
     return None
 
 
+OMARCHY_HOME = os.environ.get("MLX_OMARCHY_HOME") or os.path.join(
+    os.path.expanduser("~"), ".local", "share", "mlx-omarchy"
+)
+
 _child_env = dict(os.environ)
-_child_env["PYTHONPATH"] = PYLIB + ((":" + _child_env["PYTHONPATH"]) if _child_env.get("PYTHONPATH") else "")
+_pypaths = [p for p in [PYLIB, OMARCHY_HOME] if p and Path(p).is_dir()]
+if _child_env.get("PYTHONPATH"):
+    _pypaths.append(_child_env["PYTHONPATH"])
+if _pypaths:
+    _child_env["PYTHONPATH"] = ":".join(_pypaths)
 if ICD and Path(ICD).exists():
     _child_env["VK_ICD_FILENAMES"] = ICD
 
@@ -494,25 +669,48 @@ def fit_warning(path: Path) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(add_help=False, description="list/check/serve MLX models")
-    ap.add_argument("model", nargs="?", help="model directory or HF repo id; omit to pick")
+    ap.add_argument("model", nargs="?", help="model directory, preset id or HF repo id; omit to pick")
     ap.add_argument("--list", action="store_true", help="table of every model under MODELS_DIR")
-    ap.add_argument("--json", action="store_true", help="with --list: machine-readable")
+    ap.add_argument("--json", action="store_true", help="with --list / --presets: machine-readable")
     ap.add_argument("--support", nargs="?", const="", metavar="PATTERN", help="model types this mlx-lm implements")
     ap.add_argument("--presets", nargs="?", const="", metavar="PATTERN",
                     help="the curated MLX presets (mlx/model-presets.json) and which are READY on disk")
     ap.add_argument("--check", action="store_true", help="engine, GPU and required model types")
     ap.add_argument("--host", default=os.environ.get("MLX_SERVER_HOST", "127.0.0.1"))
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
-    ap.add_argument("--ctx", type=int, default=None,
-                    help="client window to verify against the pack (131072 or 262144); mlx_lm.server "
-                         "serves the model's own window, so this only checks and warns")
+    ap.add_argument("--ctx", "--context", dest="ctx", default=None, metavar="TOKENS",
+                    help="admitted context window (default 128K; 128k|256k|512k|1m or tokens; "
+                         "env MLX_CONTEXT). Interactive menu when serving from a terminal without --ctx")
+    ap.add_argument("--prefill-step-size", type=int, default=DEFAULT_PREFILL_STEP,
+                    help=f"tokens per prefill chunk (default {DEFAULT_PREFILL_STEP}; env MLX_PREFILL_STEP_SIZE)")
+    ap.add_argument("--prompt-cache-size", type=int, default=int(os.environ.get("MLX_PROMPT_CACHE_SIZE") or 0),
+                    help="mlx-lm prompt cache entries (default 0)")
+    ap.add_argument("--weights-gib", type=float, default=None,
+                    help="checkpoint size in GiB for the budget (default: preset size or the pack's safetensors)")
+    ap.add_argument("--params", action="store_true",
+                    help="print the default serve parameter list (128K context) and exit")
+    ap.add_argument("--edit", action="store_true", help="edit the serve parameters interactively before launch")
+    ap.add_argument("--no-prompt", action="store_true", help="do not open the context menu; use --ctx/MLX_CONTEXT/none")
     ap.add_argument("-h", "--help", action="store_true")
     args, passthrough = ap.parse_known_args()
 
+    def params_report(target: str | None, row: dict | None) -> str:
+        ctx = parse_ctx(args.ctx) if args.ctx else DEFAULT_CTX
+        wg = weights_gib_for(target if target and Path(target).exists() else None, row, args.weights_gib)
+        return format_params(target or "<preset|HF repo|model dir>", ctx, args.prefill_step_size,
+                             wg, args.host, args.port, args.prompt_cache_size)
+
     if args.help:
         print(__doc__)
-        print("serve flags are passed through to mlx_lm.server:")
-        print(_run("import mlx_lm.server") or "  (see `mlx-server --check` if this fails)")
+        print("serve parameters (defaults, 128K):")
+        print("  --ctx 128k           context window; 128k | 256k | 512k | 1m or tokens (interactive menu by default)")
+        print(f"  --prefill-step-size {DEFAULT_PREFILL_STEP}   tokens per prefill chunk")
+        print("  --weights-gib       checkpoint size for the omarchy-mlx budget (auto from preset/pack)")
+        print("  --prompt-cache-size 0   mlx-lm prompt cache entries")
+        print("  --host 127.0.0.1 --port 8090")
+        print("  --params            print this parameter list + the exact command and exit")
+        print("  --edit              edit context/prefill/weights/prompt-cache/host/port interactively before launch")
+        print("  --no-prompt         skip the interactive context menu")
         return 0
     if args.list:
         return cmd_list(args.json)
@@ -523,6 +721,27 @@ def main() -> int:
     if args.check:
         return cmd_check()
 
+    if args.params:
+        target = args.model
+        row = None
+        if target:
+            row = preset_by_id(target)
+            if row is not None:
+                eng = str(row.get("engine") or "mlx-lm")
+                if eng != "mlx-lm":
+                    print(f"preset {target} uses omarchy-mlx's {eng} backend — serve it with:\n"
+                          f"  mlx-omarchy-serve serve {preset_dir(row)}   (or the catalog id)", file=sys.stderr)
+                    return 2
+                target = str(preset_dir(row))
+            else:
+                row = preset_for_model(target)
+        try:
+            print(params_report(target, row))
+        except argparse.ArgumentTypeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
     model = args.model
     preset_row = None
     if model and not Path(model).exists() and "/" not in model:
@@ -531,18 +750,25 @@ def main() -> int:
             eng = str(preset_row.get("engine") or "mlx-lm")
             if eng != "mlx-lm":
                 print(f"preset {model} uses omarchy-mlx's {eng} backend — serve it with:\n"
-                      f"  mlx-omarchy-serve serve {MLX_MODELS / model}   (or the catalog id)", file=sys.stderr)
+                      f"  mlx-omarchy-serve serve {preset_dir(preset_row)}   (or the catalog id)", file=sys.stderr)
                 return 2
             model = str(preset_dir(preset_row))
     if not model:
         model = pick(discover())
         if not model:
             return 2
-    # `python -m mlx_lm server …` is the supported form on git main; `python -m mlx_lm.server`
-    # prints a deprecation notice on every start (mlx_lm/server.py __main__ shim)
-    argv = [PY, "-m", "mlx_lm", "server", "--model", model, "--host", args.host, "--port", str(args.port)]
+    if not preset_row and model:
+        preset_row = preset_for_model(model)
+
     if not Path(model).exists() and Path(model).is_absolute():
         print(f"no such model directory: {model}", file=sys.stderr)
+        return 2
+    ctx = DEFAULT_CTX
+    try:
+        if args.ctx:
+            ctx = parse_ctx(args.ctx)
+    except argparse.ArgumentTypeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
     if Path(model).exists():
         if list(Path(model).glob("*.gguf")):
@@ -556,39 +782,46 @@ def main() -> int:
                   file=sys.stderr)
             return 2
         mt = "?"
+        win = 0
         try:
-            mt = json.loads((Path(model) / "config.json").read_text()).get("model_type", "?")
+            c = json.loads((Path(model) / "config.json").read_text())
+            mt = c.get("model_type", "?")
+            win = (c.get("max_position_embeddings")
+                   or (c.get("text_config") or {}).get("max_position_embeddings") or 0)
         except Exception:
             pass
         pkg, sup = model_type_supported(mt)
         if sup != "yes":
             print(f"refusing to serve: model_type {mt} -> mlx_lm.models.{pkg} is not in this build\n"
-                  f"  fix: MLX_LM_REF=<sha whose tree has {pkg}> setup-mlx-server.sh --force", file=sys.stderr)
+                  f"  fix: setup-mlx-server.sh --force", file=sys.stderr)
             return 2
-        if args.ctx:
-            # mlx_lm.server has no context flag: the window is the checkpoint's own
-            # max_position_embeddings. So `--ctx` can only be checked, not applied — which is the
-            # whole point, because a client told 262144 against a model that declares less starts
-            # dropping the oldest turns instead of erroring.
-            win = 0
-            try:
-                c = json.loads((Path(model) / "config.json").read_text())
-                win = (c.get("max_position_embeddings")
-                       or (c.get("text_config") or {}).get("max_position_embeddings") or 0)
-            except Exception:
-                pass
-            if win and args.ctx > win:
-                print(f"refusing to serve: --ctx {args.ctx} exceeds this pack's window ({win})", file=sys.stderr)
-                return 2
-            kv = args.ctx * 30720 / 2**30  # qwen4exp: 10 full-attn layers, 2 kv heads, 256 dim, fp16
-            print(f"ctx {args.ctx}: inside the pack's window"
-                  f"{f' ({win})' if win else ''}; KV ≈ {kv:.2f} GiB on top of the weights", file=sys.stderr)
+
+    # interactive context + parameter editing (terminal only; scripts get the 128K default)
+    if sys.stdin.isatty() and not args.no_prompt:
+        if args.ctx is None or args.edit:
+            ctx = pick_context(ctx)
+        if args.edit:
+            wg0 = weights_gib_for(Path(model) if Path(model).exists() else None, preset_row, args.weights_gib)
+            ctx, args.prefill_step_size, args.weights_gib, args.host, args.port, args.prompt_cache_size = edit_params(
+                ctx, args.prefill_step_size, wg0, args.host, args.port, args.prompt_cache_size)
+
+    if Path(model).exists() and win and ctx > win:
+        print(f"refusing to serve: --ctx {ctx} exceeds this pack's window ({win})", file=sys.stderr)
+        return 2
+    wg = weights_gib_for(Path(model) if Path(model).exists() else None, preset_row, args.weights_gib)
+    print(format_params(model, ctx, args.prefill_step_size, wg, args.host, args.port,
+                        args.prompt_cache_size), file=sys.stderr)
+    kv = ctx * 20480 / 2**30  # qwen4-style MoE estimate; omarchy-mlx budget computes the real figure
+    print(f"note: rough KV for {ctx_label(ctx)} ≈ {kv:.2f} GiB on top of the weights", file=sys.stderr)
+
+    argv = build_serve_argv(model, ctx, args.prefill_step_size, wg, args.host, args.port,
+                            args.prompt_cache_size, passthrough)
     print(f"serving {model} on http://{args.host}:{args.port}/v1  (ctrl-c to stop)", file=sys.stderr)
     if Path(model).exists():
         warn = fit_warning(Path(model))
         if warn:
             print(warn, file=sys.stderr)
-    os.execvpe(argv[0], argv + passthrough, _child_env)
+    os.execvpe(argv[0], argv, _child_env)
 
 
 if __name__ == "__main__":

@@ -1,30 +1,44 @@
-# Route aliases for the MLX lane — TWO, one per context, the same shape as the strata pair.
+# Route aliases for the MLX lane — FOUR, one per context, the same shape as the strata quartet.
 #
-# `mlx_lm.server` serves ONE model per process (its --model argument), so an alias names whatever pack is
-# loaded at the moment it is used, not a specific pack: start the pack you want, then pick the alias.
+# The MLX server serves ONE model per process, so an alias names whatever pack is loaded at the
+# moment it is used, not a specific pack: start the pack you want, then pick the alias:
 #
-#   mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090   # then: hermes -m mlx
-#   mlx-server --list                                                  # what is on disk / what fits
+#   mlx-server qwen4-35b-a3b-3bit-text --ctx 128k        # default parameter list is 128K; then: hermes -m mlx
+#   mlx-server --params                                  # show the default parameter list + command
+#   mlx-server --list                                    # what is on disk / what fits
 #
-# There are deliberately no per-pack aliases (selfforge-3bit / -4bit): the model menu is the two provider
-# rows in mlx-providers.yaml, and `model.provider: custom:mlx` resolves from those without an alias. A
-# per-pack alias also implied both packs were selectable at once, which the server never offers.
+# There are deliberately no per-pack aliases: the model menu is the four provider rows in
+# mlx-providers.yaml, and `model.provider: custom:mlx` resolves from those without an alias. A
+# per-pack alias also implied many packs were selectable at once, which the server never offers.
 #
-# 262144 is a claim about memory, not just a setting: KV is ~30 KiB/token on qwen4exp, so 256k costs 7.5 GiB
-# on top of 24.7 GB of 3-bit weights. On a 48 GB box that is the edge; the 4-bit pack does not load at all
-# there (measured: VK_ERROR_OUT_OF_DEVICE_MEMORY).
+# 131072 is the default; 262144/524288/1048576 are claims about memory, not just a setting: KV is
+# ~20 KiB/token on Qwen4-35B (3.75 GiB at 256K, 7.5 GiB at 512K, 15 GiB at 1M) on top of 24.3 GB of
+# 3-bit-text weights. On this M5 Pro (31.15 GB Vulkan heap) 128K is the fit; the larger contexts are
+# for smaller packs or a larger machine — start the server at the context the alias names.
 
 model:
   aliases:
     mlx:
-      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
+      model: /home/asimov/models/mlx/qwen4-35b-a3b-3bit-text
       provider: custom
       base_url: http://127.0.0.1:8090/v1
       key_env: MLX_API_KEY
       context_window: 131072
     mlx-256k:
-      model: /home/asimov/models/selfforge/selfforge-35b-mlx-3bit
+      model: /home/asimov/models/mlx/qwen4-35b-a3b-3bit-text
       provider: custom
       base_url: http://localhost:8090/v1
       key_env: MLX_API_KEY
       context_window: 262144
+    mlx-512k:
+      model: /home/asimov/models/mlx/qwen4-35b-a3b-3bit-text
+      provider: custom
+      base_url: http://mlx.localhost:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 524288
+    mlx-1m:
+      model: /home/asimov/models/mlx/qwen4-35b-a3b-3bit-text
+      provider: custom
+      base_url: http://mlx-1m.localhost:8090/v1
+      key_env: MLX_API_KEY
+      context_window: 1048576

@@ -323,8 +323,9 @@ interpreter and the preset list.
 | `mlx-server --presets [PATTERN]` | the curated `mlx/model-presets.json` list — id, family, model_type, engine (`mlx-lm` or `module:*`), quant, size, context, and `READY`/`ABSENT` per `~/models/mlx/<id>` — the MLX twin of `strata-serve --presets`; `--presets --json` emits the rows |
 | `mlx-server --support [PATTERN]` | the model types the **installed** mlx-lm implements, read from its own `mlx_lm/models/` tree (modules + packages), plus the `MODEL_REMAPPING` table |
 | `mlx-server --check` | interpreter, venv, mlx/mlx-lm versions, GPU device, a real matmul, presets path, and the required/recent model types |
-| `mlx-server` | picker: fzf, then gum, then a numbered prompt over the READY **and** supported rows; serves the pick |
-| `mlx-server <preset\|dir\|hf-repo> [flags]` | serve that model (a preset id resolves to `~/models/mlx/<id>`; a `module:*` preset points at `mlx-omarchy-serve serve`); `--host` / `--port` are ours, everything else goes to `mlx_lm server`. A pack larger than ~75 % of free memory gets a **fit warning** before the load |
+| `mlx-server --params [TARGET]` | print the **default serve parameter list** (128K context) — context, prefill step, weights, prompt cache, host:port, admitted server — plus the exact command, and exit |
+| `mlx-server` | picker: fzf, then gum, then a numbered prompt over the READY **and** supported rows; asks for the context (128K default) and serves the pick |
+| `mlx-server <preset\|dir\|hf-repo> [--ctx 128k\|256k\|512k\|1m] [--edit] [flags]` | serve that model through omarchy-mlx's admission server (a preset id resolves to `~/models/mlx/<id>`; a `module:*` preset points at `mlx-omarchy-serve serve`). Default context is **128K** (`131072`); from a terminal a context menu opens (Enter keeps 128K), `--ctx` sets it directly, `--edit` walks context/prefill-step/weights/prompt-cache/host/port, `--no-prompt` skips the menu. `--host` / `--port` are ours, everything else goes to the server. A pack larger than ~75 % of free memory gets a **fit warning** before the load |
 
 Support is decided by the engine, not by a list in a README: `model_type` from the pack's `config.json`
 is resolved through mlx-lm's `MODEL_REMAPPING` and then imported. A pack whose module is absent is

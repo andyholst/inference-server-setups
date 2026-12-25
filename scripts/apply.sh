@@ -436,18 +436,35 @@ print(json.dumps({
 # after the --model argument it was started with — so a local pack's id is its directory path. The
 # ids therefore come from `mlx-server --list --json` (lane == "mlx"), not from a hardcoded list: the
 # provider rows and the disk never disagree, and a machine that never fetched a pack gets no row.
-mlx_ids() {   # mlx_ids -> one "<path>" per MLX pack on disk, in menu order
-  command -v mlx-server >/dev/null 2>&1 || return 0
-  mlx-server --list --json 2>/dev/null | python3 -c '
-import json, sys
+mlx_ids() {   # mlx_ids -> one "<path>" per MLX pack: READY packs on disk first, then curated presets
+  python3 - <<'PY'
+import json, os, subprocess
+from pathlib import Path
+home = Path(os.path.expanduser("~"))
+models = Path(os.environ.get("MODELS_DIR") or home / "models")
+seen, out = set(), []
 try:
-    rows = json.load(sys.stdin)
+    r = subprocess.run(["mlx-server", "--list", "--json"], capture_output=True, text=True, timeout=60)
+    for row in (json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []):
+        if row.get("lane") == "mlx" and row.get("state") == "READY" and row.get("path") and row["path"] not in seen:
+            seen.add(row["path"]); out.append(row["path"])
 except Exception:
-    sys.exit(0)
-for r in rows:
-    if r.get("lane") == "mlx" and r.get("state") == "READY" and r.get("path"):
-        print(r["path"])
-' 2>/dev/null || true
+    pass
+pres = models / "mlx-presets.json"
+if not pres.is_file():
+    pres = Path(os.environ.get("MLX_SERVER_PRESETS") or home / ".local/share/mlx-server/model-presets.json")
+if pres.is_file():
+    try:
+        doc = json.loads(pres.read_text())
+        for m in doc.get("models") or []:
+            p = str(models / "mlx" / m["id"])
+            if p not in seen:
+                seen.add(p); out.append(p)
+    except Exception:
+        pass
+for p in out:
+    print(p)
+PY
 }
 
 mlx_served() {   # mlx_served -> the id the MLX server reports right now, empty when it is down
@@ -467,7 +484,13 @@ for m in rows:
 
 set_mlx_provider() {   # set_mlx_provider <profile flag or ""> <context> <base_url>
   pflag=$1; pctx=$2; purl=$3
-  pname=mlx; [ "$pctx" -ge 262144 ] && pname=mlx-256k
+  case "$pctx" in
+    131072)  pname=mlx ;;
+    262144)  pname=mlx-256k ;;
+    524288)  pname=mlx-512k ;;
+    1048576) pname=mlx-1m ;;
+    *)       pname=mlx-$((pctx / 1024))k ;;
+  esac
   if [ "$DRY" = 1 ]; then
     echo "hermes $pflag config set providers.$pname (name, base_url $purl, key_env MLX_API_KEY, api_mode chat_completions, context_length $pctx, the packs mlx-server lists)"
     return
@@ -495,10 +518,10 @@ PY
 set_mlx_aliases() {   # set_mlx_aliases <profile flag or "">
   aflag=$1
   served=$(mlx_served); first=$(printf '%s\n' "$MLX_IDS" | grep . | head -1)
-  target=${served:-$first}
+  target=${MLX_ALIAS_MODEL:-${served:-$first}}
   if [ -z "$target" ]; then echo "hermes ${aflag:-default}: no MLX pack on disk, aliases skipped" >&2; return 0; fi
   if [ "$DRY" = 1 ]; then
-    echo "hermes $aflag config set model.aliases += {mlx, mlx-256k} -> $target on $MLX_PORT"
+    echo "hermes $aflag config set model.aliases += {mlx, mlx-256k, mlx-512k, mlx-1m} -> $target on $MLX_PORT"
     return
   fi
   ablock=$(TA="$target" PORT="$MLX_PORT" AFLAG="$aflag" python3 - <<'PY'
@@ -520,16 +543,28 @@ try:
         out.update({k: v for k, v in got.items() if isinstance(v, dict)})
 except Exception:
     pass
-# two aliases, one per context — the same shape as the strata pair. No per-pack aliases: the model menu
-# is the provider rows, and a `custom:<name>` route resolves from those without one.
+# four aliases, one per context — the same shape as the strata quartet (mlx, mlx-256k, mlx-512k,
+# mlx-1m; base_url spellings 127.0.0.1 / localhost / mlx.localhost / mlx-1m.localhost so Hermes
+# keeps all four rows). No per-pack aliases: the model menu is the provider rows, and a
+# `custom:<name>` route resolves from those without one.
 out["mlx"] = alias("http://127.0.0.1:%s/v1" % port, 131072)
 out["mlx-256k"] = alias("http://localhost:%s/v1" % port, 262144)
+out["mlx-512k"] = alias("http://mlx.localhost:%s/v1" % port, 524288)
+out["mlx-1m"] = alias("http://mlx-1m.localhost:%s/v1" % port, 1048576)
 print(json.dumps(out, sort_keys=True))
 PY
 )
   # shellcheck disable=SC2086
   hermes $aflag config set model.aliases "$ablock" --force >/dev/null
-  echo "hermes ${aflag:-default}: model.aliases += mlx / mlx-256k on $target"
+  echo "hermes ${aflag:-default}: model.aliases += mlx / mlx-256k / mlx-512k / mlx-1m on $target"
+}
+
+set_mlx_lane() {   # set_mlx_lane <profile flag or ""> — the four MLX providers
+  lflag=$1
+  set_mlx_provider "$lflag" 131072  "http://127.0.0.1:$MLX_PORT/v1"
+  set_mlx_provider "$lflag" 262144  "http://localhost:$MLX_PORT/v1"
+  set_mlx_provider "$lflag" 524288  "http://mlx.localhost:$MLX_PORT/v1"
+  set_mlx_provider "$lflag" 1048576 "http://mlx-1m.localhost:$MLX_PORT/v1"
 }
 
 if [ "$HERMES" = 1 ]; then
@@ -550,16 +585,14 @@ if [ "$HERMES" = 1 ]; then
   fi
   MLX_IDS=$(mlx_ids)
   if [ "$HERMES_ONLY_MLX" = 1 ]; then
-    echo "--hermes-mlx: only the MLX lane (providers.mlx / providers.mlx-256k + the pack aliases)"
-    set_mlx_provider "" 131072 "http://127.0.0.1:$MLX_PORT/v1"
-    set_mlx_provider "" 262144 "http://localhost:$MLX_PORT/v1"
+    echo "--hermes-mlx: only the MLX lane (providers.mlx / mlx-256k / mlx-512k / mlx-1m + the four aliases)"
+    set_mlx_lane ""
     set_mlx_aliases ""
     for p in $PROFILES; do
-      set_mlx_provider "-p $p" 131072 "http://127.0.0.1:$MLX_PORT/v1"
-      set_mlx_provider "-p $p" 262144 "http://localhost:$MLX_PORT/v1"
+      set_mlx_lane "-p $p"
       set_mlx_aliases "-p $p"
     done
-    echo "MLX lane wired: run \`mlx-server\`, then \`hermes -m mlx\` (or -m mlx-256k for the 256K window)"
+    echo "MLX lane wired: run \`mlx-server\`, then \`hermes -m mlx\` (or -m mlx-256k / mlx-512k / mlx-1m)"
     exit 0
   fi
   set_provider "" strata 131072 http://127.0.0.1:8080/v1
@@ -578,15 +611,13 @@ if [ "$HERMES" = 1 ]; then
     set_aliases "-p $p" "$MODEL"
     if [ -n "$SERVED_CTX" ]; then align_default "-p $p" "$MODEL" "$SERVED_CTX"; fi
   done
-  # the MLX lane rides along: its own providers (8090) and its own aliases, merged into the map
-  # set_aliases just wrote. Its model ids never touch model.default — the strata route stays the
-  # default this repository has always shipped.
-  set_mlx_provider "" 131072 "http://127.0.0.1:$MLX_PORT/v1"
-  set_mlx_provider "" 262144 "http://localhost:$MLX_PORT/v1"
+  # the MLX lane rides along: its own providers (8090, four contexts) and its own aliases,
+  # merged into the map set_aliases just wrote. Its model ids never touch model.default — the
+  # strata route stays the default this repository has always shipped.
+  set_mlx_lane ""
   set_mlx_aliases ""
   for p in $PROFILES; do
-    set_mlx_provider "-p $p" 131072 "http://127.0.0.1:$MLX_PORT/v1"
-    set_mlx_provider "-p $p" 262144 "http://localhost:$MLX_PORT/v1"
+    set_mlx_lane "-p $p"
     set_mlx_aliases "-p $p"
   done
   # compaction must follow the model/provider the user picked, not a pinned default:
