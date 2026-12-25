@@ -108,7 +108,8 @@ scripts/
                                         mlx/model-presets.json with READY/ABSENT), --support, --check,
                                         picker, and serve via mlx_lm server
 mlx/
-  model-presets.json                    62 curated MLX presets for omarchy-mlx: Qwen4-35B-A3B (all quants),
+  model-presets.json                    81 curated MLX presets for omarchy-mlx: Qwen4-35B-A3B (all quants +
+                                        19 abliterated/uncensored/Heretic/Cyber packs; groups uncensored, cyber),
                                         Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi, LFM2.5,
                                         Ministral 3, Inkling 2, Bonsai, Laya — with repo, pinned revision,
                                         model_type, quant, size, context, engine (mlx-lm / module:*) and groups
@@ -136,7 +137,7 @@ GGUF without its own setup, and the MLX server cannot load GGUF.
 mlx-omarchy-info                          # GPU: Apple M5 Pro, Mesa Borealis, ICD aurora_icd
 mlx-omarchy-serve catalog list            # the upstream curated catalog with memory verdicts
 mlx-omarchy-serve recommend               # what fits this SoC
-mlx-server --presets                      # 62 repo presets: READY/ABSENT under ~/models/mlx, engine support
+mlx-server --presets                      # 81 repo presets: READY/ABSENT under ~/models/mlx, engine support
 mlx-server --support qwen4                # model_types the installed mlx-lm implements
 mlx-server --params qwen4-35b-a3b-3bit-text  # default serve parameter list (128K) + exact command
 ./models/fetch-mlx.sh --check             # the MLX download plan (Qwen4, Qwen3.8/3.5, Gemma 4, …)
@@ -183,7 +184,7 @@ module-backend presets `laya-mlx` and `bonsai-2-27b-mlx-2bit` need this path).
 
 | family | presets |
 |---|---|
-| Qwen4 | Qwen4-35B-A3B — oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP, 3/4/6/8-bit, text-only variants (24–62 GB) |
+| Qwen4 | Qwen4-35B-A3B — oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP, 3/4/6/8-bit, text-only variants, plus 19 abliterated/uncensored/Heretic/Cyber packs (`--only uncensored`, `--only cyber`) (24–62 GB) |
 | Qwen3.8 | Qwen3.8-27B 4/8-bit, bf16, mxfp4, nvfp4, mxfp8; 35B-A3B Distill bf16 + oQ8 (15–72 GB) |
 | Qwen3.5 | Qwen3.5-9B/4B/2B/0.8B, 27B-4bit, 35B-A3B 4/8-bit, 122B-A10B 4-bit (0.7–70 GB) |
 | Qwen3 | Qwen3-4B-Instruct-2507 4-bit |

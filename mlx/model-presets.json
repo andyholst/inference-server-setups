@@ -4,11 +4,12 @@
   "updated": "2026-12-25",
   "notes": [
     "MLX (safetensors) packs for the omarchy-mlx engine (Apple GPU, Vulkan Borealis/Aurora). Strata and llama.cpp cannot load them; GGUF builds of the same families stay in their own fetch scripts.",
-    "Groups narrow fetch-mlx.sh: --only qwen4|qwen3.8|qwen3.5|gemma4|glm4.7|minimax|kimi|lfm2.5|ministral3|inkling2|small|recent|popular|huge|<id>. Default --only all skips the huge (>100 GB) packs; name them with --only huge or --only <id>.",
+    "Groups narrow fetch-mlx.sh: --only qwen4|qwen3.8|qwen3.5|gemma4|glm4.7|minimax|kimi|lfm2.5|ministral3|inkling2|small|recent|popular|huge|uncensored|cyber|<id>. Default --only all skips the huge (>100 GB) packs; name them with --only huge or --only <id>.",
     "Qwen4-35B-A3B packs declare model_type qwen4_moe; omarchy-mlx serves them through its vendored qwen4_moe -> qwen4_exp packages (setup-mlx-server.sh installs them).",
     "engine mlx-lm = served by mlx_lm server (both mlx-server and mlx-omarchy-serve); module:* = served only by mlx-omarchy-serve's module backend (laya / bonsai use these).",
     "Sizes are the full HF repo (weights + tokenizer/meta) in GB; context is the checkpoint's declared window (laya: 512 from the omarchy-mlx catalog).",
-    "Catalog entries without a serve backend here are omitted: deepseek-v41 (DeepSeek-V4.1-Flash), hy_v4_flash (Hy4.1-flash), minimax_m3_vl (MiniMax-M3.1-Flash), gemma4_unified (Gemma-4-12B) have no module in this mlx_lm/omarchy-mlx build."
+    "Catalog entries without a serve backend here are omitted: deepseek-v41 (DeepSeek-V4.1-Flash), hy_v4_flash (Hy4.1-flash), minimax_m3_vl (MiniMax-M3.1-Flash), gemma4_unified (Gemma-4-12B) have no module in this mlx_lm/omarchy-mlx build.",
+    "Qwen4-35B-A3B uncensored packs (group uncensored|cyber): abliterated oQ3e/oQ6e/oQ8e+MTP and Heretic v2 (mlx-community, plain tokenizer), abuarchive 4-bit/2-bit mixed, Shiftedx AEON4 LIBERATED 4-bit, AtomicChat AD-Uncensored 4/8-bit, sergiogmn Cyber 4/6/8-bit, Birdlex CyberSec-Agent-v1 4-bit, CreeJee Heretic-Cyber 4-bit and oQ3e/oQ5e/oQ6e/oQ8e+MTP. Those shipping Python tokenizers need trust-remote-code."
   ],
   "models": [
     {
@@ -196,6 +197,327 @@
         "qwen4"
       ],
       "notes": "8-bit Qwen4-35B-A3B"
+    },
+    {
+      "id": "qwen4-35b-a3b-abliterated-oq3e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Huihui-Qwen4-35B-A3B-abliterated-oQ3e-mtp",
+      "revision": "7b464afed26882ea4f2a952fd586d9958cecde01",
+      "model_type": "qwen4_moe",
+      "quant": "3bit oQ3e+MTP",
+      "size_gb": 30.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "recent"
+      ],
+      "notes": "huihui-ai abliterated Qwen4-35B-A3B, oQ3e+MTP; 31 GB fit, plain tokenizer (no trust-remote-code)"
+    },
+    {
+      "id": "qwen4-35b-a3b-abliterated-oq6e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Huihui-Qwen4-35B-A3B-abliterated-oQ6e-mtp",
+      "revision": "c71d73ef78aeea55483e4fa59fa1b3e87d521448",
+      "model_type": "qwen4_moe",
+      "quant": "6bit oQ6e+MTP",
+      "size_gb": 48.7,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored"
+      ],
+      "notes": "huihui-ai abliterated oQ6e+MTP, 49 GB; 48 GB RAM class"
+    },
+    {
+      "id": "qwen4-35b-a3b-abliterated-oq8e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Huihui-Qwen4-35B-A3B-abliterated-oQ8e-mtp",
+      "revision": "9a20bd4c7f76dba4ff79ea207f39488c233203a4",
+      "model_type": "qwen4_moe",
+      "quant": "8bit oQ8e+MTP",
+      "size_gb": 62.1,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored"
+      ],
+      "notes": "huihui-ai abliterated oQ8e+MTP, 62 GB; reference quality on a big box"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-v2-4bit-text",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-Heretic-V2-4bit-text",
+      "revision": "e2f69e583209ec047bf2101d1ae1419d5ac61af9",
+      "model_type": "qwen4_moe",
+      "quant": "4bit text-only",
+      "size_gb": 31.3,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "recent"
+      ],
+      "notes": "Heretic v2 uncensored, text-only 4-bit, 31 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-uncensored-v2-8bit",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-Uncensored-v2-MLX-8bit",
+      "revision": "03a3ddfbbabd869e459cf98cddbd38210d57d126",
+      "model_type": "qwen4_moe",
+      "quant": "8bit",
+      "size_gb": 61.6,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored"
+      ],
+      "notes": "Jackrong v2 Uncensored 8-bit; MTP + vision kept in BF16, 62 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-abliterated-4bit",
+      "family": "qwen4",
+      "repo": "abuarchive/Qwen4-35B-A3B-abliterated-MLX-4bit",
+      "revision": "97721a19defdf4a172b281ef6737ee51e7ed950c",
+      "model_type": "qwen4_moe",
+      "quant": "4bit mixed",
+      "size_gb": 32.7,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "recent"
+      ],
+      "notes": "orcarouter abliterated 4-bit: routed experts 4-bit, attention/shared/embeddings 8-bit, 33 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-abliterated-2bit",
+      "family": "qwen4",
+      "repo": "abuarchive/Qwen4-35B-A3B-abliterated-MLX-2bit",
+      "revision": "da9715f6f04c6a518731f7e73319563bb230f64c",
+      "model_type": "qwen4_moe",
+      "quant": "2bit mixed",
+      "size_gb": 26.6,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored"
+      ],
+      "notes": "orcarouter abliterated low-RAM: routed experts 2-bit, rest 8-bit, 27 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-aeon4-liberated-4bit",
+      "family": "qwen4",
+      "repo": "Shiftedx/AEON4-35B-A3B-LIBERATED-MLX-4bit",
+      "revision": "b25a0bfaec480381660989621ac693e97f0c0383",
+      "model_type": "qwen4_moe",
+      "quant": "4bit GPTQ+MTP",
+      "size_gb": 35.4,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "recent"
+      ],
+      "notes": "AEON4 LIBERATED (refusal edit merged): GPTQ 4-bit + mtp.safetensors; 0/25 refusals, KL 0.169 vs BF16; ships tokenizer .py files"
+    },
+    {
+      "id": "qwen4-35b-a3b-uncensored-ad-4bit",
+      "family": "qwen4",
+      "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-MLX-AD-4bit",
+      "revision": "eb5bbd49cd6fdd1474395e621c7ef3856ee22d3d",
+      "model_type": "qwen4_moe",
+      "quant": "4bit",
+      "size_gb": 35.6,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "recent"
+      ],
+      "notes": "AtomicChat AD-Uncensored 4-bit MLX, 36 GB; no MTP head"
+    },
+    {
+      "id": "qwen4-35b-a3b-uncensored-ad-8bit",
+      "family": "qwen4",
+      "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-MLX-AD-8bit",
+      "revision": "3001b59220d0f2d1f72adc9a33bec9e36e64d8a4",
+      "model_type": "qwen4_moe",
+      "quant": "8bit",
+      "size_gb": 59.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored"
+      ],
+      "notes": "AtomicChat AD-Uncensored 8-bit MLX, 60 GB; no MTP head"
+    },
+    {
+      "id": "qwen4-35b-a3b-cyber-4bit",
+      "family": "qwen4",
+      "repo": "sergiogmn/Qwen4-35B-A3B-Cyber-MLX-4bit",
+      "revision": "05e94f8e6190eb1eedd5fb60ae1964e1be3b0ef5",
+      "model_type": "qwen4_moe",
+      "quant": "4bit",
+      "size_gb": 32.2,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber",
+        "recent"
+      ],
+      "notes": "sergiogmn Qwen4 Cyber fine-tune 4-bit MLX; the cyber GGUF's MLX twin; Python tokenizer (trust-remote-code)"
+    },
+    {
+      "id": "qwen4-35b-a3b-cyber-6bit",
+      "family": "qwen4",
+      "repo": "sergiogmn/Qwen4-35B-A3B-Cyber-MLX-6bit",
+      "revision": "85812464da55e14cef08acb0aac75117bccd244f",
+      "model_type": "qwen4_moe",
+      "quant": "6bit",
+      "size_gb": 46.0,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "sergiogmn Qwen4 Cyber 6-bit MLX, 46 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-cyber-8bit",
+      "family": "qwen4",
+      "repo": "sergiogmn/Qwen4-35B-A3B-Cyber-MLX-8bit",
+      "revision": "a89946b2327ead2dcc1138a42dd074e93213ced6",
+      "model_type": "qwen4_moe",
+      "quant": "8bit",
+      "size_gb": 59.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "sergiogmn Qwen4 Cyber 8-bit MLX, 60 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-cybersec-agent-4bit",
+      "family": "qwen4",
+      "repo": "Birdlex/Qwen4-35B-A3B-CyberSec-Agent-v1-MLX-4bit",
+      "revision": "2e297f977a9ff300ae5593a711d7b7380242ec89",
+      "model_type": "qwen4_moe",
+      "quant": "4bit mixed",
+      "size_gb": 33.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "Birdlex CyberSec-Agent-v1 4-bit MLX (routed experts 4-bit, rest 8-bit), 34 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-cyber-4bit",
+      "family": "qwen4",
+      "repo": "CreeJee/Swift-Qwen4-35B-A3B-Heretic-Cyber-Multilingual-Fix-MLX-Splash-4bit",
+      "revision": "4807f123b4357b349e6b80cfa2b23599bc10b7f9",
+      "model_type": "qwen4_moe",
+      "quant": "4bit mixed",
+      "size_gb": 35.3,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber",
+        "recent"
+      ],
+      "notes": "Heretic-Cyber Multilingual-Fix 4-bit (experts 4-bit, 8-bit rest), 35 GB; Splash-tested, Python tokenizer"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-cyber-oq3e-mtp",
+      "family": "qwen4",
+      "repo": "CreeJee/Swift-Qwen4-35B-A3B-Heretic-Cyber-Multilingual-Fix-MLX-Splash-oQ3e-mtp",
+      "revision": "bbffc730d662326809793fc1658c5fb524cb41fa",
+      "model_type": "qwen4_moe",
+      "quant": "3bit oQ3e+MTP",
+      "size_gb": 31.3,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber",
+        "recent"
+      ],
+      "notes": "Heretic-Cyber Multilingual-Fix oQ3e+MTP, 31 GB; Splash-tested, Python tokenizer"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-cyber-oq5e-mtp",
+      "family": "qwen4",
+      "repo": "CreeJee/Swift-Qwen4-35B-A3B-Heretic-Cyber-Multilingual-Fix-MLX-Splash-oQ5e-mtp",
+      "revision": "1df4110b555338dfc6eeee5250681907460e1a86",
+      "model_type": "qwen4_moe",
+      "quant": "5bit oQ5e+MTP",
+      "size_gb": 42.0,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "Heretic-Cyber Multilingual-Fix oQ5e+MTP, 42 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-cyber-oq6e-mtp",
+      "family": "qwen4",
+      "repo": "CreeJee/Swift-Qwen4-35B-A3B-Heretic-Cyber-Multilingual-Fix-MLX-Splash-oQ6e-mtp",
+      "revision": "516bb56e08b40be10370e26fa2c6835662674e60",
+      "model_type": "qwen4_moe",
+      "quant": "6bit oQ6e+MTP",
+      "size_gb": 48.7,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "Heretic-Cyber Multilingual-Fix oQ6e+MTP, 49 GB"
+    },
+    {
+      "id": "qwen4-35b-a3b-heretic-cyber-oq8e-mtp",
+      "family": "qwen4",
+      "repo": "CreeJee/Swift-Qwen4-35B-A3B-Heretic-Cyber-Multilingual-Fix-MLX-Splash-oQ8e-mtp",
+      "revision": "014e5f702189318c2800c2c5a092b013cb226ef3",
+      "model_type": "qwen4_moe",
+      "quant": "8bit oQ8e+MTP",
+      "size_gb": 62.1,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "uncensored",
+        "cyber"
+      ],
+      "notes": "Heretic-Cyber Multilingual-Fix oQ8e+MTP, 62 GB"
     },
     {
       "id": "qwen3.8-27b-4bit",

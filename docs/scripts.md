@@ -9,7 +9,7 @@ form of what is below.
 | `scripts/apply.sh` | run from the repo | puts presets, run configs, the wrapper and the fetch scripts where the engine and Hermes look |
 | `scripts/strata-serve` | `~/bin/strata-serve` | lists the builds in `~/models`, writes a run config, serves it |
 | `models/fetch-all.sh` | `~/models/fetch-all.sh` | resumable download/update of the whole set, revision-diffed |
-| `models/fetch-mlx.sh` | `~/models/fetch-mlx.sh` | the omarchy-mlx (Apple GPU / Vulkan) lane: 62 curated MLX presets into `~/models/mlx/` |
+| `models/fetch-mlx.sh` | `~/models/fetch-mlx.sh` | the omarchy-mlx (Apple GPU / Vulkan) lane: 81 curated MLX presets into `~/models/mlx/` |
 | `models/fetch-qwen4.sh` | `~/models/fetch-qwen4.sh` | Qwen4-35B-A3B quants + the `.strata` tiers, pinned revisions |
 | `models/fetch-inkling.sh` | `~/models/fetch-inkling.sh` | Inkling-2-Mini builds, pinned revisions |
 | `models/fetch-flashnext.sh` | `~/models/fetch-flashnext.sh` | Qwen3.8-Flash-Next UD-IQ1_M + UD-Q2_0, one shared n-gram table |
@@ -246,8 +246,11 @@ otherwise it lists the failures and exits 1, and a re-run resumes from the bytes
 
 The MLX (safetensors) lane for the omarchy-mlx / Apple-GPU-Vulkan engine: downloads the curated presets
 from `mlx/model-presets.json` into `~/models/mlx/<id>/` — one folder per preset, files at their
-repo-relative names. 62 presets as of 2026-12-25: **Qwen4-35B-A3B** (oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP,
-3/4/6/8-bit and text-only variants), **Qwen3.8** (27B 4/8-bit, bf16, mxfp4, nvfp4, mxfp8; 35B-A3B
+repo-relative names. 81 presets as of 2026-12-25: **Qwen4-35B-A3B** (oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP,
+3/4/6/8-bit and text-only variants, plus 19 abliterated/uncensored/cyber packs: huihui-ai abliterated
+oQ3e/oQ6e/oQ8e+MTP, Heretic v2, Uncensored v2, abuarchive mixed 4/2-bit, Shiftedx AEON4 LIBERATED,
+AtomicChat AD-Uncensored 4/8-bit, sergiogmn Cyber 4/6/8-bit, Birdlex CyberSec-Agent, CreeJee
+Heretic-Cyber 4-bit and oQ3e/oQ5e/oQ6e/oQ8e+MTP), **Qwen3.8** (27B 4/8-bit, bf16, mxfp4, nvfp4, mxfp8; 35B-A3B
 Distill bf16 + oQ8), **Qwen3.5** (0.8B–122B), **Qwen3-4B-Instruct-2507**, **Gemma 4**
 (E2B/E4B/26B-A4B/31B), **GLM-4.7** (Flash 4/8-bit/bf16/mxfp4, REAP-50, GLM-4.7 4-bit), **MiniMax**
 (M2.7/M2.1/M2.5), **Kimi** (K2.5, K2.7-Code), **LFM2.5**, **Ministral 3**, **Inkling 2**, **Bonsai**
@@ -258,7 +261,7 @@ and **Laya**. Strata and llama.cpp cannot load these; the GGUF builds of the sam
 |---|---|
 | `--check` | print the plan + total size at the resolved revisions, fetch nothing |
 | `--force` | re-download every file even if unchanged (`--force-download` to hf) |
-| `--only all\|<group>[,<group\|id>…]` | narrow by group (`qwen4`, `qwen3.8`, `qwen3.5`, `gemma4`, `glm4.7`, `minimax`, `kimi`, `lfm2.5`, `ministral3`, `inkling2`, `small`, `recent`, `popular`, `huge`) or by preset id; `all` (default) skips the `huge` (>100 GB) packs — `--only huge` or `--only all,huge` includes them |
+| `--only all\|<group>[,<group\|id>…]` | narrow by group (`qwen4`, `uncensored`, `cyber`, `qwen3.8`, `qwen3.5`, `gemma4`, `glm4.7`, `minimax`, `kimi`, `lfm2.5`, `ministral3`, `inkling2`, `small`, `recent`, `popular`, `huge`) or by preset id; `all` (default) skips the `huge` (>100 GB) packs — `--only huge` or `--only all,huge` includes them |
 | `FETCH_JOBS` (default 4) | downloads in flight |
 | `MLX_PRESETS` | explicit preset list (default: `~/models/mlx-presets.json`, repo `mlx/model-presets.json`, `~/.local/share/mlx-server/model-presets.json`) |
 | `MODELS_DIR` | move the root off `~/models` |

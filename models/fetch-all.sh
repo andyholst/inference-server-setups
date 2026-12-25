@@ -71,7 +71,8 @@
 #   ./fetch-all.sh --only ling      only inclusionAI Ling-3.2-Air (SQ-96 + Vision + MTP)
 #   ./fetch-all.sh --only mlx       only the MLX lane (fetch-mlx.sh — omarchy-mlx Apple-GPU packs:
 #                       Qwen4-35B-A3B, Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi, LFM2.5,
-#                       Ministral 3, Inkling 2, Bonsai, Laya; MLX_ONLY=qwen4|small|huge|<id> narrows)
+#                       Ministral 3, Inkling 2, Bonsai, Laya, plus the uncensored|cyber Qwen4 packs;
+#                       MLX_ONLY=qwen4|uncensored|cyber|small|huge|<id> narrows)
 #   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:

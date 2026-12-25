@@ -2,10 +2,12 @@
 # fetch-mlx.sh — the curated MLX packs for the omarchy-mlx engine into ~/models/mlx/.
 #
 # The list is mlx/model-presets.json (installed beside this script as ~/models/mlx-presets.json by
-# apply.sh): 62 recent/popular MLX packs whose model_type the installed omarchy-mlx engine serves
+# apply.sh): 81 curated MLX packs whose model_type the installed omarchy-mlx engine serves
 # over the Apple GPU (Vulkan Borealis/Aurora). Families:
 #
 #   qwen4        Qwen4-35B-A3B — oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP and plain 3/4/6/8-bit (24–62 GB)
+#   uncensored   the 19 abliterated / uncensored / Heretic / Cyber Qwen4-35B-A3B packs (27–62 GB);
+#                group cyber = the 9 security fine-tunes (sergiogmn, CreeJee, Birdlex)
 #   qwen3.8      Qwen3.8-27B 4/8-bit, bf16, mxfp4, nvfp4, mxfp8; 35B-A3B Distill bf16 + oQ8 (15–72 GB)
 #   qwen3.5      Qwen3.5-9B/4B/2B/0.8B, 3.5-27B, 35B-A3B 4/8-bit, 122B-A10B 4-bit (0.7–70 GB)
 #   qwen3        Qwen3-4B-Instruct-2507 4-bit
@@ -29,9 +31,9 @@
 #   ./fetch-mlx.sh                     fetch every non-huge preset (resumable, revision-diffed)
 #   ./fetch-mlx.sh --check             print the plan + total size, fetch nothing
 #   ./fetch-mlx.sh --force             re-download every file even if unchanged
-#   ./fetch-mlx.sh --only qwen4        one group (qwen4 | qwen3.8 | qwen3.5 | gemma4 | glm4.7 |
-#                                      minimax | kimi | lfm2.5 | ministral3 | inkling2 | small |
-#                                      recent | popular | huge)
+#   ./fetch-mlx.sh --only qwen4        one group (qwen4 | uncensored | cyber | qwen3.8 | qwen3.5 |
+#                                      gemma4 | glm4.7 | minimax | kimi | lfm2.5 | ministral3 |
+#                                      inkling2 | small | recent | popular | huge)
 #   ./fetch-mlx.sh --only qwen4,qwen3.5-9b-4bit   comma-separated groups/ids
 #   ./fetch-mlx.sh --only huge         the >100 GB packs (also: --only all,huge for everything)
 #   FETCH_JOBS=1 ./fetch-mlx.sh        downloads in flight (default 4)

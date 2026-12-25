@@ -411,8 +411,8 @@ done
 - **MLX runs on the omarchy-mlx engine** (Apple GPU through Mesa Borealis/Aurora Vulkan), not PyPI's
   `mlx-lm`: `scripts/setup-mlx-server.sh` installs the pinned upstream release (v0.7.58) plus the
   vendored `qwen4_exp` / `qwen4_moe` model packages the release installer skips, so `qwen4_moe` and
-  `qwen4_exp` packs load. The SelfForge MLX packs live under `~/models/selfforge/` (above); the 62
-  recent/popular MLX presets — Qwen4-35B-A3B, Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi,
+  `qwen4_exp` packs load. The SelfForge MLX packs live under `~/models/selfforge/` (above); the 81
+  curated MLX presets — Qwen4-35B-A3B (with 19 abliterated/uncensored/cyber packs), Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi,
   LFM2.5, Ministral 3, Inkling 2, Bonsai, Laya — live under `~/models/mlx/<id>/` and are fetched by
   `sh ~/models/fetch-mlx.sh` (see `mlx/model-presets.json` and `docs/scripts.md`).
 
@@ -424,7 +424,7 @@ llama-server -m $Q/iq2_s/SelfForge-35B-gen3.2-IQ2_S.gguf --alias selfforge-35b -
 mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090    # after setup-mlx-server.sh
 ```
 
-## MLX lane — the 62 omarchy-mlx presets (`fetch-mlx.sh` + `mlx/model-presets.json`)
+## MLX lane — the 81 omarchy-mlx presets (`fetch-mlx.sh` + `mlx/model-presets.json`)
 
 The omarchy-mlx / Apple-GPU-Vulkan lane's own presets are listed in `mlx/model-presets.json` (installed
 as `~/models/mlx-presets.json` by `apply.sh`, and `~/.local/share/mlx-server/model-presets.json` by
@@ -433,6 +433,8 @@ as `~/models/mlx-presets.json` by `apply.sh`, and `~/.local/share/mlx-server/mod
 ```sh
 sh ~/models/fetch-mlx.sh --check          # plan + sizes, downloads nothing
 sh ~/models/fetch-mlx.sh --only qwen4     # Qwen4-35B-A3B group (oQ4e-mtp, 4bit, 4bit-text, 3/5/6/8-bit…)
+sh ~/models/fetch-mlx.sh --only uncensored # the 19 abliterated/uncensored/Heretic/Cyber Qwen4 packs
+sh ~/models/fetch-mlx.sh --only cyber     # the 9 Cyber / CyberSec security fine-tunes of Qwen4
 sh ~/models/fetch-mlx.sh --only qwen4,qwen3.8-27b-4bit,gemma-4-e4b-it-4bit
 sh ~/models/fetch-mlx.sh --only all       # every non-huge preset; --only huge adds the >100 GB packs
 mlx-server --presets                      # READY/ABSENT + engine support per preset
