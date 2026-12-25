@@ -1,19 +1,20 @@
 {
  "context": 131072,
- "model": "UkisAI-GSQ-RCO-Q2_K_XL",
- "family": "qwen4-35b-a3b",
- "name": "qwen4-35b-a3b-ukisai-gsq-rco-q2_k_xl 128K",
- "port": 8080,
- "vision": "off",
- "tune": "skip",
- "custom_label": "estimate: engine refuses this build on sm_89; flags copied from UkisAI-GSQ-RCO-IQ2_S",
  "created": null,
- "last_used": null,
+ "custom_label": "estimate: engine refuses this build on sm_89; flags copied from UkisAI-GSQ-RCO-IQ2_S",
  "extra": {
   "--expert-cache": "auto",
-  "--prefill": "4096",
-  "--vram-reserve-mib": "512",
   "--kv": "int8",
-  "--spec": "2"
- }
+  "--prefill": "4096",
+  "--spec": "2",
+  "--vram-reserve-mib": "512"
+ },
+ "family": "qwen4-35b-a3b",
+ "last_used": null,
+ "model": "UkisAI-GSQ-RCO-Q2_K_XL",
+ "name": "qwen4-35b-a3b-ukisai-gsq-rco-q2_k_xl 128K",
+ "no_key": false,
+ "port": 8080,
+ "tune": "skip",
+ "vision": "off"
 }

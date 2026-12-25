@@ -15,8 +15,8 @@
  "expert_skip": null,
  "expert_vram": null,
  "extra": {
-  "--vram-experts-gb": "10.38",
-  "--ram-experts-gb": "4.34"
+  "--ram-experts-gb": "4.34",
+  "--vram-experts-gb": "10.38"
  },
  "family": "inkling-2-mini",
  "gpu_roles": null,
@@ -29,6 +29,7 @@
  "model_path": null,
  "mtp": null,
  "name": "inkling-2-mini-ud-q4_k_xl 256K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

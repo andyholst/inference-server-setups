@@ -16,13 +16,13 @@
  "expert_vram": null,
  "extra": {
   "--expert-cache": "auto",
-  "--prefill": "auto",
-  "--spec": "4",
-  "--spec-min-p": "0.5",
-  "--mtp": "/home/asimov/models/mtp/rt",
   "--kv": "int8",
   "--kv-resident": "32768",
-  "--pool-workers": "15"
+  "--mtp": "/home/asimov/models/mtp/rt",
+  "--pool-workers": "15",
+  "--prefill": "auto",
+  "--spec": "4",
+  "--spec-min-p": "0.5"
  },
  "family": "swift",
  "gpu_roles": null,
@@ -35,6 +35,7 @@
  "model_path": null,
  "mtp": null,
  "name": "swift-iq3_xxs 128K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

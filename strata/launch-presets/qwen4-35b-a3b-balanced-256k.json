@@ -15,11 +15,11 @@
  "expert_skip": null,
  "expert_vram": null,
  "extra": {
-  "--ple-io": "direct",
   "--expert-cache": "auto",
-  "--kv-grow": "",
-  "--prefill": "4096",
   "--kv": "int8",
+  "--kv-grow": "",
+  "--ple-io": "direct",
+  "--prefill": "4096",
   "--spec": "2"
  },
  "family": "qwen4-35b-a3b",
@@ -33,6 +33,7 @@
  "model_path": null,
  "mtp": null,
  "name": "qwen4-35b-a3b-balanced 256K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

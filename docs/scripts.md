@@ -23,16 +23,16 @@ form of what is below.
 
 ```sh
 ./scripts/apply.sh            # presets + model configs + wrapper + fetch scripts
-./scripts/apply.sh --hermes   # ... and all three providers, all three aliases, the served default, in every home
+./scripts/apply.sh --hermes   # ... and all four providers, all four aliases, the served default, in every home
 ./scripts/apply.sh --dry-run  # print what would be written, write nothing
-./scripts/apply.sh --verify   # read every home back: do all three provider rows match the presets/engine?
+./scripts/apply.sh --verify   # read every home back: do all four provider rows match the presets/engine?
 ```
 
 | Flag | Effect |
 |---|---|
 | `--dry-run`, `-n` | report only |
-| `--hermes` | also write `providers.strata` / `providers.strata-256k` / `providers.strata-512k`, the three route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
-| `--verify` | change nothing; read `providers.strata`, `providers.strata-256k` and `providers.strata-512k` back from every home and fail (exit 1, naming the missing/unexpected id) unless all three carry exactly the ids `served_ids` returns: the preset ids minus the builds the installed engine's `gsq_hidden` refuses on this host |
+| `--hermes` | also write `providers.strata` / `providers.strata-256k` / `providers.strata-512k` / `providers.strata-1m`, the four route aliases and `model.default` into the default home and the 18 profiles listed in `PROFILES` |
+| `--verify` | change nothing; read `providers.strata`, `providers.strata-256k`, `providers.strata-512k` and `providers.strata-1m` back from every home and fail (exit 1, naming the missing/unexpected id) unless all four carry exactly the ids `served_ids` returns: the preset ids minus the builds the installed engine's `gsq_hidden` refuses on this host |
 
 What it writes, and from where:
 
@@ -42,7 +42,7 @@ What it writes, and from where:
 | `strata/model-configs/*.json` | `~/.local/share/strata/install/` |
 | `strata/tuning-presets/*.json` | `~/.config/strata/presets/<32-hex id>.json` (validated `strata.preset/1`) |
 | `scripts/strata-serve` | `~/bin/` |
-| `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh`, `fetch-swift.sh`, `fetch-ornith.sh`, `fetch-nemochonk.sh` | `~/models/` |
+| `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh`, `fetch-swift.sh`, `fetch-ornith.sh`, `fetch-nemochonk.sh`, `fetch-dsv41.sh`, `fetch-glimmer.sh`, `fetch-hy4.sh`, `fetch-ling32.sh` | `~/models/` |
 
 Behaviour worth knowing: every replaced file keeps a `.bak-<timestamp>` beside it and the script prunes its own
 older backups; it re-seals the Qwen4 anti-repetition block into every Qwen4 run config it finds (see
@@ -126,7 +126,7 @@ Exit codes: `0` served/printed, `1` refused (missing or partial weights, port al
 ./fetch-all.sh                 # everything missing or outdated, resumable
 ./fetch-all.sh --check         # what WOULD be downloaded, fetch nothing
 ./fetch-all.sh --force         # re-download every file even if unchanged
-./fetch-all.sh --only qwen4    # or: strata | inkling | flashnext | swift | ornith | nemochonk
+./fetch-all.sh --only qwen4    # or: strata | inkling | flashnext | swift | ornith | nemochonk | dsv41 | glimmer | hy4 | ling
 ```
 
 | Env | Effect |
@@ -135,7 +135,11 @@ Exit codes: `0` served/printed, `1` refused (missing or partial weights, port al
 | `FLASH_QUANTS` | narrow the Flash-Next part, e.g. `FLASH_QUANTS=UD-Q2_0` |
 | `SWIFT_QUANTS` | narrow Swift 1.5, e.g. `SWIFT_QUANTS=IQ3_S` |
 | `ORNITH_QUANTS` | narrow Ornith-1.5-35B-A3B, e.g. `ORNITH_QUANTS=Q8_0` |
-| `NEMOCHONK_QUANTS` | narrow NemoChonk-Nano-95B-A7B, e.g. `NEMOCHONK_QUANTS=Compact` |
+| `NEMOCHONK_QUANTS` | narrow NemoChonk-Nano-95B-A7B, e.g. `NEMOCHONK_QUANTS=Compact` (default: all 9 builds) |
+| `DSV41_QUANTS` | narrow DeepSeek V4.1 Flash, e.g. `DSV41_QUANTS=IQ1_S` (default `IQ1_S IQ1_M IQ2_XXS`) |
+| `GLIMMER_QUANTS` | narrow Muse-Glimmer 1.5 30B, e.g. `GLIMMER_QUANTS=IQ2_XS` (default: all 23 builds) |
+| `HY4_QUANTS` | narrow Hy4-Flash, e.g. `HY4_QUANTS=SQ-96` (default `SQ-64 SQ-96 SQ-128`) |
+| `LING_QUANTS` | narrow Ling-3.2-Air, e.g. `LING_QUANTS=SQ-96` |
 
 The only script that keeps state: it asks the HF API for each repo's current revision, compares it with
 `~/models/.revisions`, and re-fetches only files whose contents changed. Files are stored at their repo-relative
@@ -179,9 +183,42 @@ Ornith-1.5-35B-A3B: Q4_K_M, Q5_K_M, Q6_K, Q8_0 — one GGUF per size plus the sh
 
 ## fetch-nemochonk.sh
 
-Mistral 5 Nano NemoChonk-Nano-95B-A7B: Ultra and Compact — one `.strata` pack per build plus the shared
-`NemoChonk-Nano-95B-A7B-DMTP5.strata`, `NemoChonk-Nano-95B-A7B-Vision.strata` and `tokenizer/` (linked into each
-build folder). `set -e`, no flags, layout `~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/` + `shared/`.
+Mistral 5 Nano NemoChonk-Nano-95B-A7B: 9 builds — two Strata packs (Ultra, Compact), two Kujirachan
+CHiPS-Abliterated packs (downloaded under Kujirachan's file names, renamed to the engine's
+`NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-<build>.strata`) and five ISTA-DASLab GSQ-RCO GGUFs
+(IQ2_XXS..IQ3_S). One `.strata` pack or GGUF per build plus the shared `NemoChonk-Nano-95B-A7B-DMTP5.strata`,
+`NemoChonk-Nano-95B-A7B-Vision.strata` and `tokenizer/` (linked into each build folder). Three pinned revs:
+Strata `d3b31049…`, Kujirachan CHiPS `4df19563…`, ISTA GSQ-RCO `113bcf61…`. `set -e`, no flags, layout
+`~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/` + `shared/`.
+
+## fetch-dsv41.sh
+
+DeepSeek-V4.1-Flash-1214 GSQ-RCO: IQ1_S, IQ1_M, IQ2_XXS — 5 shards each, 103.8/121.0/138.8 GB, in one flat
+`~/models/deepseek41` folder together with the Engram IQ4_NL table, the dspark MXFP4 drafter and the Q8_0 mmproj
+(the engine reads all three by filename from the family root). `set -e`, no flags, `DSV41_QUANTS` narrows the quants.
+
+## fetch-glimmer.sh
+
+Meta Muse-Glimmer 1.5 30B: 23 GGUFs from five repos (`ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF`,
+`unsloth/Muse-Glimmer-1.5-30B-GGUF`, `meta-models/Muse-Glimmer-1.5-30B-GGUF`,
+`Kujirachan/Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-GGUF`,
+`Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF`, each at its pinned revision) into one
+flat `~/models/glimmer`, plus the Q4_K/INT4 dflash drafters and the Q8_0/BF16/INT4 mmprojs; the 11 Kujirachan
+CHiPS GGUFs read the same shared sidecars. `set -e`, no flags,
+`GLIMMER_QUANTS` narrows the builds.
+
+## fetch-hy4.sh
+
+Tencent Hy4-Flash: SQ-64, SQ-96, SQ-128 `.strata` packs + `Hy4-Flash-Engram-Q8.strata` (63.0 GiB) and
+`Hy4-Flash-Vision.strata` (0.89 GiB), flat `~/models/hy4-flash`, repo `strata-engine/Hy4-Flash-Strata`. `set -e`,
+no flags, `HY4_QUANTS` narrows the packs.
+
+## fetch-ling32.sh
+
+inclusionAI Ling-3.2-Air: the `Ling-3.2-Air-SQ-96.strata` pack (80.9 GiB) + `Ling-3.2-Air-Vision.strata` (0.81 GiB)
++ `Ling-3.2-Air-MTP.strata` (0.92 GiB), flat `~/models/ling-3.2-air`, repo `strata-engine/Ling-3.2-Air-Strata`.
+The sidecars download; as of 2026-12-23 the SQ-96 pack answers 404 at the published repo, so this script exits 1 on
+that file until upstream uploads it.
 
 ## fetch-selfforge.sh
 

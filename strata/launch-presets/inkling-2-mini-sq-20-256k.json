@@ -16,8 +16,8 @@
  "expert_vram": null,
  "extra": {
   "--draft": "off",
-  "--vram-experts-gb": "9.84",
-  "--ram-experts-gb": "4.77"
+  "--ram-experts-gb": "4.77",
+  "--vram-experts-gb": "9.84"
  },
  "family": "inkling-2-mini",
  "gpu_roles": null,
@@ -30,6 +30,7 @@
  "model_path": null,
  "mtp": null,
  "name": "inkling-2-mini-sq-20 256K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

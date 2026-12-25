@@ -23,8 +23,8 @@
 #   strata-serve <model> [serve flags]  start one directly, e.g.
 #                                       strata-serve gsq-rco-iq2_s --port 8080
 #                                       (defaults to 128K; add -256k, e.g.
-#                                       gsq-rco-iq2_s-256k, for 256K, -512k for 512K)
-#   strata-serve --list                 show every model at 128K, 256K and 512K,
+#                                       gsq-rco-iq2_s-256k, for 256K, -512k for 512K, -1m for 1M)
+#   strata-serve --list                 show every model at 128K, 256K, 512K and 1M,
 #                                       and whether it is ready
 #   strata-serve --refresh [model]      rebuild the default run config, then serve
 #   strata-serve --print-config <model> print the run config path and exit
@@ -151,6 +151,13 @@ ENTRIES=(
   # the pack; the install uses the folder's companions.
   "nemochonk|Ultra|strata|nemochonk/nemochonk-nano-95b-a7b/ultra|NemoChonk-Nano-95B-A7B-Ultra.strata||Ultra 47.2 GB"
   "nemochonk|Compact|strata|nemochonk/nemochonk-nano-95b-a7b/compact|NemoChonk-Nano-95B-A7B-Compact.strata||Compact 35.5 GB"
+  "nemochonk|CHiPS-Compact|strata|nemochonk/nemochonk-nano-95b-a7b/chips-compact|NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-Compact.strata||Kujirachan CHiPS-Compact 35.5 GB"
+  "nemochonk|CHiPS-Ultra|strata|nemochonk/nemochonk-nano-95b-a7b/chips-ultra|NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-Ultra.strata||Kujirachan CHiPS-Ultra 47.2 GB"
+  "nemochonk|GSQ-RCO-IQ2_XXS|gguf|nemochonk/nemochonk-nano-95b-a7b/gsq-rco-iq2_xxs|NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XXS.gguf||GSQ-RCO IQ2_XXS 26.2 GB"
+  "nemochonk|GSQ-RCO-IQ2_XS|gguf|nemochonk/nemochonk-nano-95b-a7b/gsq-rco-iq2_xs|NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XS.gguf||GSQ-RCO IQ2_XS 28.9 GB"
+  "nemochonk|GSQ-RCO-IQ2_S|gguf|nemochonk/nemochonk-nano-95b-a7b/gsq-rco-iq2_s|NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_S.gguf||GSQ-RCO IQ2_S 31.7 GB"
+  "nemochonk|GSQ-RCO-IQ3_XXS|gguf|nemochonk/nemochonk-nano-95b-a7b/gsq-rco-iq3_xxs|NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_XXS.gguf||GSQ-RCO IQ3_XXS 34.5 GB"
+  "nemochonk|GSQ-RCO-IQ3_S|gguf|nemochonk/nemochonk-nano-95b-a7b/gsq-rco-iq3_s|NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_S.gguf||GSQ-RCO IQ3_S 37.2 GB"
   # The engine's other Flash-Next families are fetched with
   # `fetch-flashnext.sh` (or `fetch-swift.sh` for Swift 1.5) and get a row here the same way.
   # Compact and Balanced have no v3 row of their own: setup.py's FILES pins the v3
@@ -159,22 +166,104 @@ ENTRIES=(
   # that setup offers to update. A folder holding v2 under the canonical name is
   # therefore reported "READY v2" and not launched as if it were current; setup's
   # own update (.v2-old + .v3-update) is what replaces it.
+
+  # DeepSeek V4.1 Flash 1214 GSQ-RCO (setup.py DSV41_FAMILIES;
+  # models/fetch-dsv41.sh): three builds, each one GGUF split into 5 shards in
+  # ~/models/deepseek41 (setup.py dsv41_folder — flat family folder; the
+  # shards, the shared Engram IQ4_NL table, the dspark MXFP4 drafter and the
+  # mmproj Q8_0 reader sit side by side). Rows name the LARGEST shard as the
+  # primary, so the READY check measures the shard that has to arrive; the
+  # install reads the whole folder through --gguf-dir. Full 128K/256K/512K.
+  "deepseek41|GSQ-RCO-IQ1_S|gguf|deepseek41|DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ1_S-00004-of-00005.gguf||IQ1_S 39.4 GB (5 shards, 103.8 GB)"
+  "deepseek41|GSQ-RCO-IQ1_M|gguf|deepseek41|DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ1_M-00002-of-00005.gguf||IQ1_M 39.9 GB (5 shards, 121.0 GB)"
+  "deepseek41|GSQ-RCO-IQ2_XXS|gguf|deepseek41|DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ2_XXS-00002-of-00005.gguf||IQ2_XXS 39.8 GB (5 shards, 138.8 GB)"
+
+  # Meta Muse-Glimmer 1.5 30B (setup.py GLIMMER_FAMILIES; models/fetch-glimmer.sh):
+  # 23 builds in ~/models/glimmer (flat family folder — the shared dflash Q4_K
+  # drafter, the Q8_0/BF16 mmprojs and the INT4 sidecars sit beside them; the 11
+  # Kujirachan CHiPS GGUFs read the same sidecars).
+  # Full 128K/256K/512K/1M.
+  "glimmer|GSQ-RCO-IQ2_XS|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-IQ2_XS.gguf||GSQ IQ2_XS 11.0 GB"
+  "glimmer|GSQ-RCO-IQ2_S|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-IQ2_S.gguf||GSQ IQ2_S 11.8 GB"
+  "glimmer|GSQ-RCO-IQ3_XXS|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf||GSQ IQ3_XXS 12.6 GB"
+  "glimmer|GSQ-RCO-IQ3_S|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf||GSQ IQ3_S 13.4 GB"
+  "glimmer|NVFP4|gguf|glimmer|Muse-Glimmer-1.5-30B-NVFP4.gguf||NVFP4 16.4 GB"
+  "glimmer|UD-Q4_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf||UD-Q4_K_XL 15.7 GB"
+  "glimmer|UD-IQ4_XS|gguf|glimmer|Muse-Glimmer-1.5-30B-UD-IQ4_XS.gguf||UD-IQ4_XS 15.7 GB"
+  "glimmer|UD-Q5_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-UD-Q5_K_XL.gguf||UD-Q5_K_XL 21.8 GB"
+  "glimmer|UD-Q6_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-UD-Q6_K_XL.gguf||UD-Q6_K_XL 26.2 GB"
+  "glimmer|Q8_0|gguf|glimmer|Muse-Glimmer-1.5-30B-Q8_0.gguf||Q8_0 29.6 GB"
+  "glimmer|BF16|gguf|glimmer|Muse-Glimmer-1.5-30B-BF16.gguf||BF16 55.7 GB"
+  "glimmer|INT4-Q4_K|gguf|glimmer|Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf||INT4-Q4_K 15.7 GB"
+  "glimmer|GSQ-RCO-CHiPS-IQ2_XS|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ2_XS.gguf||GSQ-RCO CHiPS IQ2_XS 11.0 GB"
+  "glimmer|GSQ-RCO-CHiPS-IQ2_S|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ2_S.gguf||GSQ-RCO CHiPS IQ2_S 11.8 GB"
+  "glimmer|GSQ-RCO-CHiPS-IQ3_XXS|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ3_XXS.gguf||GSQ-RCO CHiPS IQ3_XXS 12.6 GB"
+  "glimmer|GSQ-RCO-CHiPS-IQ3_S|gguf|glimmer|Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ3_S.gguf||GSQ-RCO CHiPS IQ3_S 13.4 GB"
+  "glimmer|CHiPS-NVFP4|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-NVFP4.gguf||CHiPS NVFP4 16.4 GB"
+  "glimmer|CHiPS-UD-Q4_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q4_K_XL.gguf||CHiPS UD-Q4_K_XL 15.7 GB"
+  "glimmer|CHiPS-UD-IQ4_XS|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ4_XS.gguf||CHiPS UD-IQ4_XS 15.7 GB"
+  "glimmer|CHiPS-UD-Q5_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q5_K_XL.gguf||CHiPS UD-Q5_K_XL 21.8 GB"
+  "glimmer|CHiPS-UD-Q6_K_XL|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q6_K_XL.gguf||CHiPS UD-Q6_K_XL 26.2 GB"
+  "glimmer|CHiPS-Q8_0|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-Q8_0.gguf||CHiPS Q8_0 29.6 GB"
+  "glimmer|CHiPS-BF16|gguf|glimmer|Muse-Glimmer-1.5-30B-CHiPS-Abliterated-BF16.gguf||CHiPS BF16 55.7 GB"
+
+  # Tencent Hy4-Flash (setup.py HY4_FAMILIES; models/fetch-hy4.sh): `.strata`
+  # packs in ~/models/hy4-flash, beside the shared Engram-Q8 shard and the
+  # Vision shard. This family caps at 128K (its CONTEXTS table tops out at
+  # 131072), so these rows get NO 256K/512K twin — the expansion below skips
+  # them at the higher contexts.
+  "hy4-flash|SQ-64|strata|hy4-flash|Hy4-Flash-SQ-64.strata||SQ-64 62.0 GB"
+  "hy4-flash|SQ-96|strata|hy4-flash|Hy4-Flash-SQ-96.strata||SQ-96 89.6 GB"
+  "hy4-flash|SQ-128|strata|hy4-flash|Hy4-Flash-SQ-128.strata||SQ-128 113.7 GB"
+
+  # inclusionAI Ling-3.2-Air (setup.py LING32_FAMILIES; models/fetch-ling32.sh):
+  # the SQ-96 pack, the Vision shard (pictures) and the MTP sidecar in
+  # ~/models/ling-3.2-air. Caps at 262144, so this row gets its 128K and 256K
+  # twins and no 512K twin. The SQ-96 pack is NOT published on the HF repo yet
+  # (resolve answers 404 today) — the row shows DOWNLOADING until upstream
+  # uploads it.
+  "ling-3.2-air|SQ-96|strata|ling-3.2-air|Ling-3.2-Air-SQ-96.strata||SQ-96 86.8 GB"
 )
 
-# The list above is the set of served models (49 builds, the ones setup.py offers for
-# the four families wired here plus Swift 1.5, Ornith-1.5-35B-A3B and Mistral 5 Nano
+# The list above is the set of served models (86 builds, the ones setup.py offers for
+# the seven families wired here plus Swift 1.5, Ornith-1.5-35B-A3B and Mistral 5 Nano
 # NemoChonk-Nano-95B-A7B: 33 Qwen4, 5 Inkling-2-Mini, 2 Flash-Next, 3 Swift 1.5,
-# 4 Ornith, 2 NemoChonk); each one is listed three times, at 128K (131072, the
-# context every model has always served at), at 256K (262144) and at 512K (524288,
-# the context the engine's CONTEXTS table adds). Keeping the 128K rows first
-# preserves their numbers (01..49), and the 256K and 512K rows follow in the same
-# order, so all three contexts exist side by side for every model.
+# 4 Ornith, 9 NemoChonk, 3 DeepSeek-V4.1-Flash, 23 Muse-Glimmer, 3 Hy4-Flash,
+# 1 Ling-3.2-Air); each one is listed at every context its family supports: 128K
+# (131072, the context every model has always served at), 256K (262144) and 512K
+# (524288, the contexts the engine's CONTEXTS table adds). Keeping the 128K rows
+# first preserves their numbers (01..86), and the 256K, 512K and 1M rows follow in the
+# same order, so all four contexts exist side by side for every model that
+# supports them. Families are capped by their own CONTEXTS tables in setup.py
+# (hy4_family.CONTEXTS / ling32_family.CONTEXTS / inkling_family.CONTEXTS /
+# own_path_family.CONTEXTS / qwen4 family CONTEXTS with 1048576) and get no
+# row above their cap: hy4-flash tops out at 131072 (its rows have no 256K/512K/1M
+# twin), ling-3.2-air, inkling-2-mini and ornith-1.5-35b-a3b at 262144 (no 512K/1M
+# twin), Unsloth's Qwen3.8-Flash-Next and Swift 1.5 at 524288 (no 1M twin);
+# qwen4-35b-a3b, nemochonk, deepseek41 and glimmer run to 1048576.
+# The row counts per context block are recorded in CTX_ENDS for the footer's
+# row-number ranges.
 BASE_ENTRIES=("${ENTRIES[@]}")
 ENTRIES=()
-for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|131072"); done
-for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|262144"); done
-for __row in "${BASE_ENTRIES[@]}"; do ENTRIES+=("$__row|524288"); done
-unset BASE_ENTRIES __row
+CTX_ENDS=()
+ctx_cap() {  # family -> the largest context its family module's CONTEXTS table gives it
+  case $1 in
+    hy4-flash) printf 131072 ;;
+    ling-3.2-air) printf 262144 ;;
+    inkling-2-mini) printf 262144 ;;
+    ornith) printf 262144 ;;
+    qwen4-35b-a3b|nemochonk|deepseek41|glimmer) printf 1048576 ;;
+    *) printf 524288 ;;
+  esac
+}
+for __ctx in 131072 262144 524288 1048576; do
+  for __row in "${BASE_ENTRIES[@]}"; do
+    __fam=${__row%%|*}
+    [ "$(ctx_cap "$__fam")" -ge "$__ctx" ] && ENTRIES+=("$__row|$__ctx")
+  done
+  CTX_ENDS+=("${#ENTRIES[@]}")
+done
+unset BASE_ENTRIES __row __fam __ctx
 
 # A row with the wrong number of fields would leak one of them into the setup
 # arguments (a new field, an empty extra left out), so check the shape once.
@@ -224,6 +313,7 @@ ctx_label() {
     131072) printf '128K' ;;
     262144) printf '256K' ;;
     524288) printf '512K' ;;
+    1048576) printf '1M' ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -232,6 +322,7 @@ ctx_slug() {
     131072) printf '128k' ;;
     262144) printf '256k' ;;
     524288) printf '512k' ;;
+    1048576) printf '1m' ;;
     *) printf '%s' "$1" ;;
   esac
 }
@@ -486,7 +577,7 @@ row_line() {  # index
 
 print_list() {
   printf '%-4s %-11s %-16s %-16s %-4s %-7s %-7s %s\n' '#' 'STATE' 'MODEL' 'QUANT' 'CTX' 'FILES' 'CONFIG' 'FOLDER'
-  local i third=$(( ${#ENTRIES[@]} / 3 )) b
+  local i b n128=${CTX_ENDS[0]} n256=${CTX_ENDS[1]} n512=${CTX_ENDS[2]} n1m=${CTX_ENDS[3]}
   for ((i = 0; i < ${#ENTRIES[@]}; i++)); do row_line "$i"; done
   if [ ${#ENGINE_HIDDEN[@]} -gt 0 ]; then
     printf '\nhidden by this engine (not offered on this card, so not pickable):\n'
@@ -494,8 +585,9 @@ print_list() {
       printf '  qwen4-35b-a3b-%s  %s\n' "$b" "${ENGINE_HIDDEN[$b]}"
     done
   fi
-  printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K, %02d-%02d at 512K (add -256k or -512k to a name, or --context 262144/524288)\ndownloads still running: tail -f %s/fetch.log\n' \
-    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" "$third" $((third + 1)) $((2 * third)) $((2 * third + 1)) "${#ENTRIES[@]}" "$MODELS_ROOT"
+  printf '\nmodels root %s\ndata folder %s\nrun configs %s\nrow numbers 01-%02d are 128K, %02d-%02d are the same models at 256K, %02d-%02d at 512K, %02d-%02d at 1M (add -256k, -512k or -1m to a name, or --context 262144/524288/1048576); hy4-flash rows stop at 128K, ling-3.2-air, inkling-2-mini and ornith rows stop at 256K, Qwen3.8-Flash-Next and Swift 1.5 rows stop at 512K, per setup.py\nmodels without a row twin at a context are not served there\ndownloads still running: tail -f %s/fetch.log\n' \
+    "$MODELS_ROOT" "$DATA_DIR" "$(config_dirs | tr '\n' ' ')" \
+    "$n128" $((n128 + 1)) "$n256" $((n256 + 1)) "$n512" $((n512 + 1)) "$n1m" "$MODELS_ROOT"
 }
 
 # Every word of a selector (split on - / _ and space) has to appear in the row's
@@ -542,6 +634,7 @@ resolve_selector() {
       128k | 131072) req=131072 ;;
       512k | 524288) req=524288 ;;
       256k | 262144) req=262144 ;;
+      1m | 1048576) req=1048576 ;;
     esac
   done
   req=${req:-${MIN_CONTEXT:-131072}}
@@ -1035,8 +1128,8 @@ if [ "$TUNE" -eq 1 ]; then
     for ((i = 0; i < ${#ENTRIES[@]}; i++)); do
       IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT RCTX <<<"${ENTRIES[$i]}"
       case "$FAMILY" in inkling*) continue ;; esac
-      # tune syncs 128K presets only; the 256K and 512K twins are the same
-      # settings at 262144 and 524288
+      # tune syncs 128K presets only; the 256K, 512K and 1M twins are the same
+      # settings at 262144, 524288 and 1048576
       [ "$RCTX" = "$MIN_CONTEXT" ] || continue
       tidx+=("$i")
     done
@@ -1159,7 +1252,7 @@ fi
 
 IFS='|' read -r FAMILY MODEL KIND REL PRIMARY EXTRA QUANT ROW_CTX <<<"${ENTRIES[$idx]}"
 # an explicit --context wins over the row's own context; otherwise the row
-# chosen (128K by default, or a -256k/-512k row) is what the run config is written for
+# chosen (128K by default, or a -256k/-512k/-1m row) is what the run config is written for
 if [ -z "$CTX_EXPLICIT" ]; then CTX=$ROW_CTX; fi
 STATE=$(model_state "$REL" "$PRIMARY" "$QUANT")
 

@@ -16,11 +16,11 @@
  "expert_vram": null,
  "extra": {
   "--expert-cache": "auto",
-  "--prefill": "4096",
-  "--vram-reserve-mib": "512",
   "--kv": "int8",
+  "--kv-resident": "32768",
+  "--prefill": "4096",
   "--spec": "2",
-  "--kv-resident": "32768"
+  "--vram-reserve-mib": "512"
  },
  "family": "qwen4-35b-a3b",
  "gpu_roles": null,
@@ -33,6 +33,7 @@
  "model_path": null,
  "mtp": null,
  "name": "qwen4-35b-a3b-ad-uncensored-iq2_xs 512K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

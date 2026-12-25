@@ -16,12 +16,12 @@
  "expert_vram": null,
  "extra": {
   "--expert-cache": "auto",
-  "--prefill": "4096",
-  "--vram-reserve-mib": "512",
   "--kv": "int8",
-  "--spec": "2",
   "--kv-resident": "32768",
-  "--suffix-draft": "0"
+  "--prefill": "4096",
+  "--spec": "2",
+  "--suffix-draft": "0",
+  "--vram-reserve-mib": "512"
  },
  "family": "qwen4-35b-a3b",
  "gpu_roles": null,
@@ -34,6 +34,7 @@
  "model_path": null,
  "mtp": null,
  "name": "qwen4-35b-a3b-gsq-rco-iq2_s 256K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

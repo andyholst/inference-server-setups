@@ -1,0 +1,22 @@
+{
+  "context": 1048576,
+  "created": null,
+  "custom_label": "estimate: engine refuses this build on sm_89; flags copied from GSQ-RCO-IQ2_S",
+  "extra": {
+    "--expert-cache": "auto",
+    "--kv": "int8",
+    "--kv-resident": "32768",
+    "--prefill": "4096",
+    "--spec": "2",
+    "--suffix-draft": "0",
+    "--vram-reserve-mib": "512"
+  },
+  "family": "qwen4-35b-a3b",
+  "last_used": null,
+  "model": "GSQ-RCO-Q2_K_XL",
+  "name": "qwen4-35b-a3b-gsq-rco-q2_k_xl 1M",
+  "no_key": false,
+  "port": 8080,
+  "tune": "skip",
+  "vision": "off"
+}

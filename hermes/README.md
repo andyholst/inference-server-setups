@@ -9,10 +9,10 @@ omits them — Hermes included.
 
 ## Files
 
-`model-presets/strata-aliases.yaml` holds the THREE route aliases the host carries — `strata` (131072),
-`strata-256k` (262144) and `strata-512k` (524288). All three name the model the server is serving (each home's own `model.default` when
-`/v1/models` is unreachable), and the trio is a shortcut, not the model menu: the menu is the three provider rows,
-47 model ids at each context, and `model.provider: custom:strata-512k` resolves from the `providers:` entry with no
+`model-presets/strata-aliases.yaml` holds the FOUR route aliases the host carries — `strata` (131072),
+`strata-256k` (262144), `strata-512k` (524288) and `strata-1m` (1048576). All four name the model the server is serving (each home's own `model.default` when
+`/v1/models` is unreachable), and the quartet is a shortcut, not the model menu: the menu is the four provider rows,
+85 model ids at each context, and `model.provider: custom:strata-512k` resolves from the `providers:` entry with no
 alias at all. An earlier install wrote 48 aliases — one per build per context — which restated that menu a third
 time (`strata` was byte-identical to `strata-ud-iq3_xxs`, as was its `-256k` twin) and implied 38 builds were
 selectable when the server holds one at a time. `scripts/apply.sh` writes the aliases map wholesale, which is what
@@ -42,21 +42,27 @@ hermes config set providers.strata-256k '{"name":"Strata Inkling 256k (local)","
 only `model`, `providers`, `auxiliary`, `delegation`, `compression` and `context`, with no API
 keys, paths or profile/personal settings (plugins, skills, approvals, kanban, telemetry, update paths). All 19 homes
 on the host (default + 18 profiles) carry the identical model/provider block, so this one file represents them; it
-matches `model-presets/strata-aliases.yaml` alias for alias (3 aliases: `strata` at 131072, `strata-256k` at 262144,
-`strata-512k` at 524288). There are **three** custom providers — `strata` at 131072, `strata-256k` at 262144 and
-`strata-512k` at 524288 — and all three list the
-same 47 model ids, spelled exactly as `strata serve` reports them on `/v1/models`
-(`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those three blocks.
+matches `model-presets/strata-aliases.yaml` alias for alias (4 aliases: `strata` at 131072, `strata-256k` at 262144,
+`strata-512k` at 524288, `strata-1m` at 1048576). There are **four** custom providers — `strata` at 131072, `strata-256k` at 262144,
+`strata-512k` at 524288 and `strata-1m` at 1048576 — and all four list the
+same 85 model ids (85 ids × 4 rows = 340 provider rows per home), spelled exactly as `strata serve` reports them on
+`/v1/models` (`qwen4-35b-a3b-ud-q6_k_xl`, …). `model-presets/strata-providers.yaml` records those four blocks. The
+context-capped families ride the list at every context because the list is the same quartet, and the menu is what
+enforces their caps: hy4-flash tops out at 128K, ling-3.2-air, inkling-2-mini and ornith-1.5-35b-a3b at 256K,
+Qwen3.8-Flash-Next and Swift 1.5 at 512K, so no row of theirs exists at the higher
+contexts.
 
-**The three providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
+**The four providers must not share one `base_url` *spelling*.** `/model` is built from `providers:` rows grouped by
 `(base_url, credential, api_mode, extra_headers)`, and a group keeps only its FIRST row
 (`hermes_cli/model_switch_providers.py:1020`). With both blocks on `http://127.0.0.1:8080/v1` the picker showed a
 single `strata` row of 38 ids at 131072 and `strata-256k` was simply absent — the 262144 set was unreachable from the
-picker. So `strata` names the socket `127.0.0.1`, `strata-256k` names it `localhost` and `strata-512k` names it
-`strata.localhost`: same loopback listener, three grouping keys, three rows. `strata.localhost` is a real
+picker. So `strata` names the socket `127.0.0.1`, `strata-256k` names it `localhost`, `strata-512k` names it
+`strata.localhost` and `strata-1m` names it `strata-1m.localhost`: same loopback listener, four grouping keys,
+four rows. `strata.localhost` is a real
 `*.localhost` name — systemd-resolved answers it `::1` on this host, and the same refuse-then-fall-back
-behaviour measured `200` from it — `strata.localhost` is NOT a reserved spelling. `scripts/apply.sh --hermes`
-writes exactly that trio; setting any two
+behaviour measured `200` from it — `strata.localhost` is NOT a reserved spelling (`strata-1m.localhost` is the
+same class of name). `scripts/apply.sh --hermes`
+writes exactly that quartet; setting any two
 equal silently drops that provider's row from every home.
 
 **Compaction follows the model you pick.** `compression.threshold_tokens` is unset (an absolute cap of 98304 stops a
@@ -67,7 +73,7 @@ serving; `delegation` carries no route, so children inherit the parent's. The wi
 `context_window` first, then the provider entry's `models.<id>.context_length` (or the entry-level
 `context_length`), matched on base URL. There is no `model_overrides` section: an earlier install wrote the same
 numbers four times over (four provider spellings — `strata`, `custom:strata`, `strata-256k`,
-`custom:strata-256k` — × 23 ids = 92 stanzas per home), and because the three providers differ in base-url spelling
+`custom:strata-256k` — × 23 ids = 92 stanzas per home), and because the four providers differ in base-url spelling
 the URL-scoped lookup already answers correctly for all routes. Deleting the table was measured to leave every
 route's resolved window unchanged (262144 on the `localhost` row, 524288 on the `strata.localhost` row, 131072 on the `127.0.0.1` row).
 
@@ -107,8 +113,8 @@ done
 
 Then select it per run: `hermes -p <profile> -m strata` (or `-m strata-256k` / `-m strata-512k`).
 
-`./scripts/apply.sh --hermes` is the whole thing in one call: it writes all three providers
-(`strata` 131072, `strata-256k` 262144, `strata-512k` 524288 — same ids, as `strata serve` spells them), the three route aliases, and the
+`./scripts/apply.sh --hermes` is the whole thing in one call: it writes all four providers
+(`strata` 131072, `strata-256k` 262144, `strata-512k` 524288, `strata-1m` 1048576 — same ids, as `strata serve` spells them), the four route aliases, and the
 served model as each home's `model.default`/`model.provider`/`model.context_window`, then re-reads `/v1/models` and
 fails if any home's default is an id the server would 404.
 

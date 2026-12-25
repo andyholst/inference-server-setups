@@ -44,6 +44,8 @@ holds the hot experts; the rest lives in RAM and is computed by the CPU.
 | `GSQ-RCO-IQ3_S` | 11.4 | GGUF 3.5-bit i-quant | GGUF path, low RAM |
 | `UD-Q4_K_XL` | 17.6 | Unsloth dynamic 4-bit | GGUF path, more quality |
 
+The family's context cap is 262144, so it has 128K and 256K rows.
+
 ## Qwen3.8-Flash-Next — 125B total, 6B active, + a 51B n-gram table
 
 The engine's table lists these; **this repo fetches only the two bold ones**, because they are the two smallest that
@@ -81,6 +83,7 @@ A separate `swift` family in `setup.py`: three GSQ-RCO sizes, two shards each, p
 
 An own-path family in `setup.py` (same architecture, tensor layout, tokenizer and MTP block as Qwen3.6-35B-A3B):
 one GGUF per size, no pack, plus `mmproj-Ornith-1.5-35B-BF16.gguf`. The BF16 GGUF is not offered for this path.
+The family's context cap is 262144, so it has 128K and 256K rows.
 
 | build | GB | what it is | pick it when |
 |---|---|---|---|
@@ -92,8 +95,9 @@ one GGUF per size, no pack, plus `mmproj-Ornith-1.5-35B-BF16.gguf`. The BF16 GGU
 ## Mistral 5 Nano NemoChonk-Nano-95B-A7B — 95B total, 6.7B active (`nemochonk`)
 
 Strata's own `.strata` quantization of Mistral AI's Mistral 5 Nano; a `nemochonk` family in `setup.py`
-(`NEMOCHONK_FAMILIES`). Two packs, one `.strata` file each (no GGUF here), plus the shared DMTP5 drafter
-(`NemoChonk-Nano-95B-A7B-DMTP5.strata`, 1.0 GiB) and Vision shard (`NemoChonk-Nano-95B-A7B-Vision.strata`,
+(`NEMOCHONK_FAMILIES`). 9 builds wired at 128K-1M: two Strata packs, two Kujirachan CHiPS-Abliterated packs
+and five ISTA DASLab GSQ-RCO GGUFs, all sharing the DMTP5 drafter
+(`NemoChonk-Nano-95B-A7B-DMTP5.strata`, 1.0 GiB), the Vision shard (`NemoChonk-Nano-95B-A7B-Vision.strata`,
 1.6 GiB) and the `tokenizer/` folder (tekken.json + tokenizer.json, chat_template.jinja, generation_config.json).
 The engine places the experts by the PC's memory (VRAM / RAM / SSD) from one file.
 
@@ -101,6 +105,78 @@ The engine places the experts by the PC's memory (VRAM / RAM / SSD) from one fil
 |---|---|---|---|
 | `Ultra` | 47.2 | full-quality pack, 4.25-bit MXFP4 experts | best quality; ~47 GiB of VRAM + RAM together for full speed |
 | `Compact` | 35.5 | part of the experts re-coded to 3 and 2 bits | a PC with ~40 GiB of VRAM + RAM together |
+| `CHiPS-Ultra` | 47.2 | Kujirachan's CHiPS-Abliterated re-pack of Ultra | the CHiPS persona without refusals, Ultra quality |
+| `CHiPS-Compact` | 35.5 | CHiPS re-pack of Compact | the CHiPS persona without refusals, Compact size |
+| `GSQ-RCO-IQ2_XXS` | 26.2 | ISTA DASLab GGUF, the 1.50-2.00 bpw GSQ line | GGUF path, low RAM |
+| `GSQ-RCO-IQ2_XS` | 28.9 | GSQ GGUF | GGUF path, low RAM |
+| `GSQ-RCO-IQ2_S` | 31.7 | GSQ GGUF | GGUF path, middle |
+| `GSQ-RCO-IQ3_XXS` | 34.5 | GSQ GGUF | GGUF path, more quality |
+| `GSQ-RCO-IQ3_S` | 37.2 | GSQ GGUF, the widest | GGUF path, quality first |
+
+The CHiPS packs download under Kujirachan's file names and are renamed to the engine's
+`NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-<build>.strata`; every build folder links the shared DMTP5, Vision and
+tokenizer.
+
+## DeepSeek-V4.1-Flash-1214 — 1M-context multimodal Flash model (`deepseek41`)
+
+5-shard GGUFs from ISTA DASLab, MIT, and 1.50-2.00 bits per weight over 128 GB of RAM:
+
+| Build | Size | What it is |
+|---|---|---|
+| GSQ-RCO-IQ1_S | 96.71 GiB (1.50 bpw) | the tightest GSQ code-book quant of the family |
+| GSQ-RCO-IQ1_M | 112.73 GiB (1.75 bpw) | the middle |
+| GSQ-RCO-IQ2_XXS | 129.27 GiB (2.00 bpw) | the widest of the three |
+
+Each build is 5 shards that must all be present, plus the shared Engram IQ4_NL table, the DSpark-3 drafter
+(`dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf`) and the `mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf` picture reader,
+all read by filename from the flat family folder. Wired at 128K, 256K, 512K and 1M.
+
+## Meta Muse-Glimmer 1.5 30B — dense multimodal (`glimmer`)
+
+Dense, not MoE: a 30B model whose weights all load on GPU, so the quant budget is a VRAM budget. 23 builds,
+Apache-2.0, DFlash-2 drafter, ViT-G/14 vision, 1M context:
+
+| Build | Size | What it is |
+|---|---|---|
+| GSQ-RCO-IQ2_XS | 10.23 GiB | the smallest GSQ size, runs full-GPU on a 16 GB card |
+| GSQ-RCO-IQ2_S | 10.99 GiB | GSQ size |
+| GSQ-RCO-IQ3_XXS | 11.76 GiB | GSQ size |
+| GSQ-RCO-IQ3_S | 13.40 GiB | GSQ size |
+| NVFP4 | 16.40 GiB | Unsloth's NVFP4 (4-bit FP) pack |
+| UD-Q4_K_XL | 15.70 GiB | Unsloth dynamic 4-bit, XL experts |
+| UD-IQ4_XS | 15.70 GiB | Unsloth dynamic imatrix 4-bit |
+| UD-Q5_K_XL | 21.80 GiB | Unsloth dynamic 5-bit, XL experts |
+| UD-Q6_K_XL | 26.20 GiB | Unsloth dynamic 6-bit, XL experts |
+| Q8_0 | 29.60 GiB | Unsloth 8-bit |
+| BF16 | 55.70 GiB | Unsloth full-precision weights |
+| INT4-Q4_K | 15.70 GiB | Meta's own INT4 pack, with its own INT4 drafter and mmproj |
+| GSQ-RCO-CHiPS-IQ2_XS | 11.00 GiB | Kujirachan's CHiPS-Abliterated re-pack of the GSQ IQ2_XS |
+| GSQ-RCO-CHiPS-IQ2_S | 11.80 GiB | CHiPS re-pack of GSQ IQ2_S |
+| GSQ-RCO-CHiPS-IQ3_XXS | 12.60 GiB | CHiPS re-pack of GSQ IQ3_XXS |
+| GSQ-RCO-CHiPS-IQ3_S | 13.40 GiB | CHiPS re-pack of GSQ IQ3_S |
+| CHiPS-NVFP4 | 16.40 GiB | Kujirachan's CHiPS-Abliterated re-pack of the Unsloth NVFP4 |
+| CHiPS-UD-Q4_K_XL | 15.70 GiB | CHiPS re-pack of UD-Q4_K_XL |
+| CHiPS-UD-IQ4_XS | 15.70 GiB | CHiPS re-pack of UD-IQ4_XS |
+| CHiPS-UD-Q5_K_XL | 21.80 GiB | CHiPS re-pack of UD-Q5_K_XL |
+| CHiPS-UD-Q6_K_XL | 26.20 GiB | CHiPS re-pack of UD-Q6_K_XL |
+| CHiPS-Q8_0 | 29.60 GiB | CHiPS re-pack of Q8_0 |
+| CHiPS-BF16 | 55.70 GiB | CHiPS re-pack of BF16 |
+
+The drafter (`dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf`) and the mmprojs are read by filename from the flat family
+folder; the 11 CHiPS GGUFs read the same sidecars. Wired at 128K, 256K, 512K and 1M.
+
+## Tencent Hy4-Flash — 220B total, 12B active, `.strata` packs (`hy4-flash`)
+
+`sq-64` (57.8 GiB, needs 62 GB of RAM), `sq-96` (83.4 GiB, 90 GB) and `sq-128` (105.9 GiB, 114 GB) `.strata` packs,
+with the shared `Hy4-Flash-Engram-Q8.strata` (63.0 GiB) and `Hy4-Flash-Vision.strata` (0.89 GiB). Strata's own
+quantization, no `--engram` flag is needed; the rows print `no extra engine flags`. Context cap 131072, so this
+family has 128K rows only.
+
+## inclusionAI Ling-3.2-Air — 104B total, 7.4B active, `.strata` pack (`ling-3.2-air`)
+
+One build: the `sq-96` pack (80.9 GiB) + `Ling-3.2-Air-Vision.strata` (0.81 GiB) + the
+`Ling-3.2-Air-MTP.strata` drafting sidecar (0.92 GiB), all in one flat family folder. Context cap 262144, so it has
+128K and 256K rows.
 
 ## Files that are not weights — but are part of the download
 
@@ -115,6 +191,11 @@ The engine places the experts by the PC's memory (VRAM / RAM / SSD) from one fil
 | `MTP-*.strata` / `mtp-rt` | ~0.5-5 GB | the speculative draft head (Qwen4): holds the decode speed-up |
 | `Inkling-2-Mini-DFlash2-mix.safetensors` | 1.2 GB | Inkling's draft head |
 | `*Vision*.strata` (Inkling) | ~1 GB | the vision shard for the Inkling packs |
+| `DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf` | size not measured here (nothing of the four new families is downloaded on this host) | the Engram n-gram table every DeepSeek V4.1 build reads from the family root |
+| `dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf`, `mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf` | not measured here | the DSpark-3 drafter and the vision projector |
+| `dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf`, `mmproj-Muse-Glimmer-1.5-30B-{Q8_0,BF16}.gguf`, `dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf`, `mmproj-Muse-Glimmer-1.5-30B-INT4.gguf` | not measured here | the DFlash-2 drafter and the picture readers, one per GGUF line |
+| `Hy4-Flash-Engram-Q8.strata`, `Hy4-Flash-Vision.strata` | 63.0 / 0.89 GiB | the Engram table and the vision shard every SQ pack reads from the family root |
+| `Ling-3.2-Air-Vision.strata`, `Ling-3.2-Air-MTP.strata` | 0.81 / 0.92 GiB | the vision shard and the default drafting sidecar the SQ-96 pack needs |
 | `Loop.safetensors` (Qwen4) | small | the loop-control vector a preset can apply |
 | expert profiles / packs | 1.5-27 GB | cut by the first `strata install` under `~/models/packs/`, not downloaded |
 

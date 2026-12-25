@@ -15,9 +15,9 @@
  "expert_skip": null,
  "expert_vram": null,
  "extra": {
-  "--prefill": "auto",
   "--mtp": "2",
-  "--pool-workers": "15"
+  "--pool-workers": "15",
+  "--prefill": "auto"
  },
  "family": "ornith",
  "gpu_roles": null,
@@ -30,6 +30,7 @@
  "model_path": null,
  "mtp": null,
  "name": "ornith-q4_k_m 128K",
+ "no_key": false,
  "pack_path": null,
  "parallel": null,
  "ple": null,

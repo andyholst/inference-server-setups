@@ -1,0 +1,20 @@
+{
+ "context": 524288,
+ "created": null,
+ "custom_label": "estimate: engine refuses this build on sm_89; flags copied from UkisAI-GSQ-RCO-IQ2_S",
+ "extra": {
+  "--expert-cache": "auto",
+  "--kv": "int8",
+  "--prefill": "4096",
+  "--spec": "2",
+  "--vram-reserve-mib": "512"
+ },
+ "family": "qwen4-35b-a3b",
+ "last_used": null,
+ "model": "UkisAI-GSQ-RCO-Q2_K_XL",
+ "name": "qwen4-35b-a3b-ukisai-gsq-rco-q2_k_xl 512K",
+ "no_key": false,
+ "port": 8080,
+ "tune": "skip",
+ "vision": "off"
+}

@@ -63,7 +63,11 @@ The families and their repositories:
 | Qwen3.8-Flash-Next | `unsloth/Qwen3.8-Flash-Next-GGUF` (UD builds), `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (original sizes), `…-Coder-GGUF`, `ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF` | DOWNLOAD-COMMANDS §Flash-Next |
 | Swift 1.5 | `ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (IQ2_XS, IQ3_XXS, IQ3_S) | DOWNLOAD-COMMANDS §Swift 1.5 |
 | Ornith-1.5-35B-A3B | `ornith-ai/Ornith-1.5-35B-A3B-GGUF` (Q4_K_M, Q5_K_M, Q6_K, Q8_0) | DOWNLOAD-COMMANDS §Ornith |
-| Mistral 5 Nano NemoChonk-Nano-95B-A7B | `strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata` (Ultra, Compact + DMTP5/Vision shards + tokenizer) | DOWNLOAD-COMMANDS §NemoChonk |
+| Mistral 5 Nano NemoChonk-Nano-95B-A7B | `strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata` (Ultra, Compact + DMTP5/Vision shards + tokenizer), `Kujirachan/NemoChonk-Nano-95B-A7B-Preview-CHiPS-Abliterated-Strata` (CHiPS Ultra/Compact packs, renamed to the engine's names), `ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF` (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S) | DOWNLOAD-COMMANDS §NemoChonk |
+| DeepSeek-V4.1-Flash-1214 | `strata-engine/DeepSeek-V4.1-Flash-1214-GSQ-RCO` (layout contract), `ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF` (IQ1_S, IQ1_M, IQ2_XXS + Engram IQ4_NL, DSpark-3 MXFP4 drafter, mmproj) | DOWNLOAD-COMMANDS §DeepSeek V4.1 Flash |
+| Muse-Glimmer 1.5 30B | `strata-engine/Muse-Glimmer-1.5-30B-GSQ-RCO` (IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S), `strata-engine/Muse-Glimmer-1.5-30B-Unsloth` (NVFP4, UD-Q4_K_XL, UD-IQ4_XS, UD-Q5_K_XL, UD-Q6_K_XL, Q8_0, BF16), `Meta-MUSE/Muse-Glimmer-1.5-30B-INT4-GGUF` (Q4_K), `Kujirachan/Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-GGUF` (4 GSQ-RCO CHiPS GGUFs), `Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF` (NVFP4, UD-Q4_K_XL, UD-IQ4_XS, UD-Q5_K_XL, UD-Q6_K_XL, Q8_0, BF16) | DOWNLOAD-COMMANDS §Muse-Glimmer |
+| Hy4-Flash | `strata-engine/Hy4-Flash-SQ` (SQ-64, SQ-96, SQ-128 `.strata` packs + Engram-Q8 + Vision) | DOWNLOAD-COMMANDS §Hy4-Flash |
+| Ling-3.2-Air | `strata-engine/Ling-3.2-Air-SQ` (the SQ-96 pack + Vision + the MTP sidecar) | DOWNLOAD-COMMANDS §Ling-3.2-Air |
 
 ## 4. Verify what arrived
 

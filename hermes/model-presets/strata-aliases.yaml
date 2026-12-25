@@ -4,14 +4,15 @@
 # the provider block in strata-providers.yaml supplies the menu. Hermes merges the
 # aliases of one (provider, base_url) into ONE menu entry, so:
 #
-#   THREE entries, one per context, named by context
-#     `strata` = 131072, `strata-256k` = 262144, `strata-512k` = 524288.
+#   FOUR entries, one per context, named by context
+#     `strata` = 131072, `strata-256k` = 262144, `strata-512k` = 524288 and
+#     `strata-1m` = 1048576.
 #     The server serves ONE model at a time, so an alias names the model it is
 #     serving. We started with 48 per-model aliases (32 for qwen4-35b-a3b and 16
 #     for inkling-2-mini), one alias per served build at 131072, and shrank: Hermes
 #     merges a bare `strata` menu, and the providers block already carries the full
-#     model menu (47 ids at 131072, the same 47 at 262144 and the same 47 at
-#     524288), so a per-model alias per context repeated that menu a third time (48
+#     model menu (85 ids on each of the four context providers), so a per-model alias
+#     per context repeated that menu a third time (48
 #     aliases, 9 KB per home, and `strata` as an empty entry), with the model name
 #     implied by the route rather than chosen. A model is served one at a time, so
 #     the alias names the model the server runs; the menu rows come from the
@@ -39,6 +40,12 @@ model:
     strata-512k:
       base_url: http://127.0.0.1:8080/v1
       context_window: 524288
+      key_env: STRATA_API_KEY
+      model: swift-1.5-iq2_xs
+      provider: custom
+    strata-1m:
+      base_url: http://127.0.0.1:8080/v1
+      context_window: 1048576
       key_env: STRATA_API_KEY
       model: swift-1.5-iq2_xs
       provider: custom

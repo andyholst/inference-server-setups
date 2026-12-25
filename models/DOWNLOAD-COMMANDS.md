@@ -1,8 +1,9 @@
 # HF download commands — Strata engine models (nothing is fetched through Strata)
 #
 # The contract around these commands — folder-per-build layout, shared-file links, verification, resume and
-# repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all six parts),
-# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh, fetch-swift.sh, fetch-ornith.sh, fetch-nemochonk.sh. Script reference: docs/scripts.md.
+# repair — is docs/getting-models.md in this repository. Fetch scripts: fetch-all.sh (all ten parts),
+# fetch-qwen4.sh, fetch-inkling.sh, fetch-flashnext.sh, fetch-swift.sh, fetch-ornith.sh, fetch-nemochonk.sh,
+# fetch-dsv41.sh, fetch-glimmer.sh, fetch-hy4.sh, fetch-ling32.sh. Script reference: docs/scripts.md.
 
 Latest HF CLI through uv (resolves 2.7.0, always latest):
 ```sh
@@ -12,7 +13,8 @@ hf() { uvx --from huggingface-hub hf "$@"; }
 Scope: the families this box runs — **Qwen4-35B-A3B**, **Inkling-2-Mini**, **Qwen3.8-Flash-Next**
 with ONLY Unsloth's UD-IQ1_M + UD-Q2_0, the **Swift 1.5** fine-tune of the same model (IQ2_XS, IQ3_XXS,
 IQ3_S), **Ornith-1.5-35B-A3B** (Q4_K_M, Q5_K_M, Q6_K, Q8_0) and **Mistral 5 Nano NemoChonk-Nano-95B-A7B**
-(Ultra, Compact `.strata` packs) — with every build the engine's own table lists for Qwen4, Inkling, Swift,
+(Ultra, Compact, CHiPS-Abliterated Ultra/Compact `.strata` packs + five GSQ-RCO GGUFs) — with every build the
+engine's own table lists for Qwen4, Inkling, Swift,
 Ornith and NemoChonk (`QWEN4_FAMILIES` / `INKLING_FAMILIES` / `FAMILIES["swift"]` / `OWN_PATH_FAMILIES["ornith"]`
 / `NEMOCHONK_FAMILIES` in the terminal component's `setup.py`). Every other Flash-Next family/size
 (qwen, coder, gyro, unsloth's larger sizes) and Strata's remaining families (Qwen3.6-35B-A3B, Hy4-Flash,
@@ -31,14 +33,32 @@ Layout (one folder per quant, one shared folder per model, each runnable with `s
 ~/models/flashnext/swift-1.5/shared/                   mmproj-Swift-Qwen3.8-Flash-Next-BF16.gguf
 ~/models/ornith/ornith-1.5-35b-a3b/<build>/            q4_k_m q5_k_m q6_k q8_0 (one GGUF each)
 ~/models/ornith/ornith-1.5-35b-a3b/shared/             mmproj-Ornith-1.5-35B-BF16.gguf
-~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/     ultra compact (one .strata pack each)
+~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/     ultra compact chips-ultra chips-compact (one .strata pack
+                                                       each, CHiPS packs renamed to the engine's names),
+                                                       gsq-rco-iq2_xxs gsq-rco-iq2_xs gsq-rco-iq2_s gsq-rco-iq3_xxs
+                                                       gsq-rco-iq3_s (one GGUF each)
 ~/models/nemochonk/nemochonk-nano-95b-a7b/shared/      NemoChonk-Nano-95B-A7B-DMTP5.strata, -Vision.strata, tokenizer/
+~/models/deepseek41/                                   flat family folder: the 3 quant builds (5 shards each),
+                                                       DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf,
+                                                       dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf,
+                                                       mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf
+~/models/glimmer/                                      flat family folder: 23 build GGUFs (12 base + 11 Kujirachan
+                                                       CHiPS-Abliterated) +
+                                                       dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf, mmproj Q8_0 + BF16,
+                                                       dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf, mmproj INT4
+~/models/hy4-flash/                                    flat family folder: sq-64 sq-96 sq-128 (.strata),
+                                                       Hy4-Flash-Engram-Q8.strata, Hy4-Flash-Vision.strata
+~/models/ling-3.2-air/                                 flat family folder: Ling-3.2-Air-SQ-96.strata,
+                                                       Ling-3.2-Air-Vision.strata, Ling-3.2-Air-MTP.strata
 ```
 
 Everything, sequential, resumable and revision-diffed: `sh ~/models/fetch-all.sh` (`--check` lists what
-it would fetch, `--only qwen4|strata|inkling|flashnext|swift|ornith|nemochonk` fetches one part, `FLASH_QUANTS=UD-Q2_0` /
-`SWIFT_QUANTS=IQ3_S` / `ORNITH_QUANTS=Q8_0` / `NEMOCHONK_QUANTS=Compact` narrows a part). `fetch-qwen4.sh` /
-`fetch-inkling.sh` / `fetch-flashnext.sh` / `fetch-swift.sh` / `fetch-ornith.sh` / `fetch-nemochonk.sh` remain
+it would fetch, `--only qwen4|strata|inkling|flashnext|swift|ornith|nemochonk|dsv41|glimmer|hy4|ling` fetches one
+part, `FLASH_QUANTS=UD-Q2_0` /
+`SWIFT_QUANTS=IQ3_S` / `ORNITH_QUANTS=Q8_0` / `NEMOCHONK_QUANTS=Compact` / `DSV41_QUANTS=IQ1_S` /
+`GLIMMER_QUANTS=IQ2_XS` / `HY4_QUANTS=SQ-96` narrows a part). `fetch-qwen4.sh` /
+`fetch-inkling.sh` / `fetch-flashnext.sh` / `fetch-swift.sh` / `fetch-ornith.sh` / `fetch-nemochonk.sh` /
+`fetch-dsv41.sh` / `fetch-glimmer.sh` / `fetch-hy4.sh` / `fetch-ling32.sh` remain
 the single-shot per-family versions.
 
 ## Qwen4 — shared files (once)
@@ -291,10 +311,12 @@ Q4_K_M 21.7 / Q5_K_M 25.3 / Q6_K 29.2 / Q8_0 37.8 GB (one GGUF each, no pack; th
 tokenizer from the file). The BF16 GGUF in the repo is not offered for this engine path. `sh
 ~/models/fetch-ornith.sh` does this in one shot.
 
-## Mistral 5 Nano NemoChonk-Nano-95B-A7B — Strata's `.strata` packs (rev d3b310494081437ae27c6617e733d733ce43a098)
+## Mistral 5 Nano NemoChonk-Nano-95B-A7B — three repos, one shared folder + per-build folders
 ```sh
 N=$HOME/models/nemochonk/nemochonk-nano-95b-a7b; SH=$N/shared
 K=d3b310494081437ae27c6617e733d733ce43a098; R=strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
+KC=4df19563a6ffb0e1cb9b54263d86ecca28671766; CH=Kujirachan/NemoChonk-Nano-95B-A7B-Preview-CHiPS-Abliterated-Strata
+KG=113bcf6123acaa456a3cba0e9427f029387358e4; G=ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF
 mkdir -p $SH/tokenizer
 hf download $R --include 'tokenizer/*' --revision $K --local-dir $SH
 for f in NemoChonk-Nano-95B-A7B-DMTP5.strata NemoChonk-Nano-95B-A7B-Vision.strata; do
@@ -309,10 +331,31 @@ for n in Ultra Compact; do
   ln -sfn ../shared/tokenizer $Q/tokenizer
   rm -rf $Q/.cache
 done
+# Kujirachan's CHiPS repo publishes the official file names; rename the pack to the engine's name
+for n in Ultra Compact; do
+  lc=$(echo $n | tr A-Z a-z); Q=$N/chips-$lc; mkdir -p $Q
+  hf download $CH NemoChonk-Nano-95B-A7B-$n.strata --revision $KC --local-dir $Q
+  mv -f $Q/NemoChonk-Nano-95B-A7B-$n.strata $Q/NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-$n.strata
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-DMTP5.strata $Q/
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-Vision.strata $Q/
+  ln -sfn ../shared/tokenizer $Q/tokenizer
+  rm -rf $Q/.cache
+done
+# GSQ-RCO GGUFs, one GGUF per build folder, same shared sidecars
+for q in IQ2_XXS IQ2_XS IQ2_S IQ3_XXS IQ3_S; do
+  lc=gsq-rco-$(echo $q | tr A-Z a-z); Q=$N/$lc; mkdir -p $Q
+  hf download $G NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-$q.gguf --revision $KG --local-dir $Q
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-DMTP5.strata $Q/
+  ln -sfn ../shared/NemoChonk-Nano-95B-A7B-Vision.strata $Q/
+  ln -sfn ../shared/tokenizer $Q/tokenizer
+  rm -rf $Q/.cache
+done
 ```
-Ultra 47.2 GiB / Compact 35.5 GiB (one `.strata` pack each, no GGUF in this family). `tokenizer/` is the Tekken
+Ultra 47.2 GiB / Compact 35.5 GiB, CHiPS-Abliterated Ultra 47.2 GiB / CHiPS-Abliterated Compact 35.5 GiB
+(one `.strata` pack each) and five GSQ-RCO GGUFs 26.2-37.2 GiB. `tokenizer/` is the Tekken
 v15 tokenizer (tekken.json for the engine; tokenizer.json + chat_template.jinja for the server) — the engine
-refuses the pack without it. DMTP5 is the 1.0 GiB drafter shard, Vision the 1.6 GiB picture shard. `sh
+refuses the pack without it. DMTP5 is the 1.0 GiB drafter shard, Vision the 1.6 GiB picture shard; every build
+folder links all three. `sh
 ~/models/fetch-nemochonk.sh` does this in one shot.
 
 Next: `strata-serve --setup-only <model>` writes the run config and its launch preset, then
@@ -375,6 +418,91 @@ llama-server -m $Q/iq2_s/SelfForge-35B-gen3.2-IQ2_S.gguf --alias selfforge-35b -
   -ctk q8_0 -ctv q8_0 --port 8080           # llama.cpp v1.1.1+ has LLM_ARCH_QWEN4EXP
 mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090    # after setup-mlx-server.sh
 ```
+
+## DeepSeek V4.1 Flash — `ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF`, one flat family folder
+```sh
+R=ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF
+N=$HOME/models/deepseek41
+# the sidecars every build reads, once at the family root (setup.py dsv41_family.ENGRAM_IQ4_FILE /
+# DSPARK_FILE / MMPROJ_FILE — the engine reads them by filename from the family folder)
+for f in DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf \
+         mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf; do
+  hf download "$R" "$f" --revision main --local-dir "$N"
+done
+# per quant (IQ1_S, IQ1_M, IQ2_XXS): all 5 shards, flat at the same root
+for q in IQ1_S IQ1_M IQ2_XXS; do
+  for i in 1 2 3 4 5; do
+    hf download "$R" "DeepSeek-V4.1-Flash-1214-GSQ-RCO-$q-0000$i-of-00005.gguf" --revision main --local-dir "$N"
+  done
+done
+rm -rf "$N/.cache"
+```
+`sh ~/models/fetch-dsv41.sh` does this in one shot (`DSV41_QUANTS` narrows the quant list), with the completeness
+rule the menu enforces: a build is READY only when all 5 shards of its quant are present — a missing shard is a
+missing build, not a partial one — every file passes the 48-byte GGUF header check, and a size floor rejects
+GitHub-LFS pointer stubs. IQ1_S 103.8 GB, IQ1_M 121.0 GB, IQ2_XXS 138.8 GB across the 5 shards.
+
+## Muse-Glimmer 1.5 30B — five repos, one flat family folder
+```sh
+GSQ=ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF   # rev 50d3ef7c9a9df569ab7ada95cb9bd816bb9279e1
+UNS=unsloth/Muse-Glimmer-1.5-30B-GGUF               # rev 3fd47b689ebdc2e160b537717cae869a85e1811a
+META=meta-models/Muse-Glimmer-1.5-30B-GGUF          # rev 916bf4e6737f6e99751310a7d4c569f21da516aa
+KJ_GSQ=Kujirachan/Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-GGUF   # rev 9e3e604a7b647394e010210f46a21a3c8cc1be33
+KJ_UNS=Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF           # rev aabba3b4719fd57174013a62edaf77c0accb6708
+N=$HOME/models/glimmer
+# the drafter + picture readers the engine reads by filename from the family folder
+for f in dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf mmproj-Muse-Glimmer-1.5-30B-BF16.gguf; do
+  hf download "$GSQ" "$f" --revision 50d3ef7c9a9df569ab7ada95cb9bd816bb9279e1 --local-dir "$N"
+done
+for f in dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf mmproj-Muse-Glimmer-1.5-30B-INT4.gguf; do
+  hf download "$META" "$f" --revision 916bf4e6737f6e99751310a7d4c569f21da516aa --local-dir "$N"
+done
+for q in GSQ-RCO-IQ2_XS GSQ-RCO-IQ2_S GSQ-RCO-IQ3_XXS GSQ-RCO-IQ3_S; do
+  hf download "$GSQ" "Muse-Glimmer-1.5-30B-$q.gguf" --revision 50d3ef7c9a9df569ab7ada95cb9bd816bb9279e1 --local-dir "$N"
+done
+for q in NVFP4 UD-Q4_K_XL UD-Q5_K_XL UD-Q6_K_XL Q8_0 BF16 UD-IQ4_XS; do
+  hf download "$UNS" "Muse-Glimmer-1.5-30B-$q.gguf" --revision 3fd47b689ebdc2e160b537717cae869a85e1811a --local-dir "$N"
+done
+hf download "$META" "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf" --revision 916bf4e6737f6e99751310a7d4c569f21da516aa --local-dir "$N"
+# Kujirachan CHiPS GGUFs, the same shared dflash + mmproj sidecars
+for q in IQ2_XS IQ2_S IQ3_XXS IQ3_S; do
+  hf download "$KJ_GSQ" "Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-$q.gguf" --revision 9e3e604a7b647394e010210f46a21a3c8cc1be33 --local-dir "$N"
+done
+for q in NVFP4 UD-Q4_K_XL UD-IQ4_XS UD-Q5_K_XL UD-Q6_K_XL Q8_0 BF16; do
+  hf download "$KJ_UNS" "Muse-Glimmer-1.5-30B-CHiPS-Abliterated-$q.gguf" --revision aabba3b4719fd57174013a62edaf77c0accb6708 --local-dir "$N"
+done
+```
+`sh ~/models/fetch-glimmer.sh` (quants from `GLIMMER_QUANTS`): one GGUF per build, 23 builds, 11.0-55.7 GB each.
+
+## Hy4-Flash — `strata-engine/Hy4-Flash-Strata`, three packs + the shared Engram and Vision
+```sh
+R=strata-engine/Hy4-Flash-Strata
+N=$HOME/models/hy4-flash
+for f in Hy4-Flash-Engram-Q8.strata Hy4-Flash-Vision.strata; do
+  hf download "$R" "$f" --revision main --local-dir "$N"
+done
+for p in SQ-64 SQ-96 SQ-128; do
+  hf download "$R" "Hy4-Flash-$p.strata" --revision main --local-dir "$N"
+done
+rm -rf "$N/.cache"
+```
+`sh ~/models/fetch-hy4.sh` (`HY4_QUANTS`). Engram-Q8 63.0 GiB, Vision 0.89 GiB; the packs are 57.8/83.4/105.9 GiB
+(62.0/89.6/113.7 GB in the menu). This family's context table tops out at 128K, and the packs state the RAM the
+engine wants (62/90/114 GB).
+
+## Ling-3.2-Air — `strata-engine/Ling-3.2-Air-Strata`, the one pack + Vision + MTP
+```sh
+R=strata-engine/Ling-3.2-Air-Strata
+N=$HOME/models/ling-3.2-air
+for f in Ling-3.2-Air-Vision.strata Ling-3.2-Air-MTP.strata; do
+  hf download "$R" "$f" --revision main --local-dir "$N"
+done
+hf download "$R" "Ling-3.2-Air-SQ-96.strata" --revision main --local-dir "$N"
+rm -rf "$N/.cache"
+```
+`sh ~/models/fetch-ling32.sh` (`LING_QUANTS`). Vision 0.81 GiB and the MTP sidecar 0.92 GiB download fine; as of
+2026-12-23 the `Ling-3.2-Air-SQ-96.strata` pack answers **404** at the published repo, so that row stays
+DOWNLOADING/ABSENT until upstream uploads it. Context cap 262144, so the family has 128K and 256K rows.
 
 ## Verify and start
 ```sh

@@ -8,16 +8,30 @@
 #   Swift 1.5        ~/models/flashnext/swift-1.5/<build>/            + shared/
 #   Ornith-1.5-35B-A3B ~/models/ornith/ornith-1.5-35b-a3b/<build>/    + shared/
 #   NemoChonk-Nano-95B-A7B ~/models/nemochonk/nemochonk-nano-95b-a7b/<build>/ + shared/
+#   DeepSeek-V4.1-Flash-1214 ~/models/deepseek41/  (flat family folder: 3 builds' shards + Engram IQ4 + dspark + mmproj)
+#   Muse-Glimmer-1.5-30B ~/models/glimmer/          (flat: 23 build GGUFs + shared dflash + mmprojs)
+#   Hy4-Flash ~/models/hy4-flash/                   (flat: SQ-64, SQ-96, SQ-128 + Engram-Q8 + Vision)
+#   Ling-3.2-Air ~/models/ling-3.2-air/             (flat: SQ-96 + Vision + MTP)
 #
 #   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, Unsloth's UD-IQ1_M + UD-Q2_0 (v3.1) of
 #   Qwen3.8-Flash-Next, the Swift 1.5 fine-tune of the same model (IQ2_XS,
 #   IQ3_XXS, IQ3_S — setup.py lists Q2_0 under qwen only), Ornith-1.5-35B-A3B
-#   (Q4_K_M, Q5_K_M, Q6_K, Q8_0), and Mistral 5 Nano NemoChonk-Nano-95B-A7B
-#   (Ultra, Compact — the `.strata` packs, the shared DMTP5 draft + Vision shards
-#   and tokenizer/). setup.py's tables list more families and sizes
-#   (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES / OWN_PATH_FAMILIES /
-#   NEMOCHONK_FAMILIES) — none of the rest is fetched here. FLASH_QUANTS narrows
-#   the two Unsloth builds; SWIFT_QUANTS / ORNITH_QUANTS / NEMOCHONK_QUANTS
+#   (Q4_K_M, Q5_K_M, Q6_K, Q8_0), Mistral 5 Nano NemoChonk-Nano-95B-A7B
+#   (Ultra, Compact, Kujirachan CHiPS-Abliterated Ultra/Compact — the `.strata`
+#   packs, the shared DMTP5 draft + Vision shards and tokenizer/ — and the five
+#   ISTA-DASLab GSQ-RCO GGUFs IQ2_XXS..IQ3_S in per-build folders),
+#   DeepSeek-V4.1-Flash-1214 GSQ-RCO (IQ1_S, IQ1_M, IQ2_XXS —
+#   5 shards each + the shared Engram IQ4, dspark MXFP4 drafter and mmproj Q8_0),
+#   Meta Muse-Glimmer 1.5 30B (23 builds: 4 GSQ-RCO, 7 Unsloth, INT4-Q4_K from
+#   meta-models, 4 Kujirachan GSQ-RCO-CHiPS and 7 Kujirachan CHiPS-Abliterated GGUFs,
+#   plus the shared dflash Q4_K drafter, the Q8_0/BF16/INT4 mmprojs),
+#   Tencent Hy4-Flash (SQ-64/96/128 `.strata` packs + shared Engram-Q8 + Vision)
+#   and inclusionAI Ling-3.2-Air (SQ-96 pack + Vision + MTP). setup.py's tables
+#   list more families and sizes (FAMILIES / QWEN4_FAMILIES / INKLING_FAMILIES /
+#   OWN_PATH_FAMILIES / NEMOCHONK_FAMILIES / DSV41_FAMILIES / GLIMMER_FAMILIES /
+#   HY4_FAMILIES / LING32_FAMILIES) — none of the rest is fetched here.
+#   FLASH_QUANTS narrows the two Unsloth builds; SWIFT_QUANTS / ORNITH_QUANTS /
+#   NEMOCHONK_QUANTS / DSV41_QUANTS / GLIMMER_QUANTS / HY4_QUANTS / LING_QUANTS
 #   narrow theirs.
 #
 #   Flash-Next: each build is 3 shards, and shard 3 is the n-gram (PLE) table —
@@ -45,7 +59,12 @@
 #   ./fetch-all.sh --only flashnext only Qwen3.8-Flash-Next (UD-IQ1_M + UD-Q2_0)
 #   ./fetch-all.sh --only swift     only Swift 1.5 (IQ2_XS, IQ3_XXS, IQ3_S)
 #   ./fetch-all.sh --only ornith    only Ornith-1.5-35B-A3B (Q4_K_M..Q8_0)
-#   ./fetch-all.sh --only nemochonk only NemoChonk-Nano-95B-A7B (Ultra, Compact)
+#   ./fetch-all.sh --only nemochonk only NemoChonk-Nano-95B-A7B (Ultra, Compact,
+#                       CHiPS-Ultra, CHiPS-Compact, GSQ-RCO-IQ2_XXS..IQ3_S)
+#   ./fetch-all.sh --only dsv41     only DeepSeek-V4.1-Flash-1214 (IQ1_S, IQ1_M, IQ2_XXS)
+#   ./fetch-all.sh --only glimmer   only Muse-Glimmer-1.5-30B (23 builds, Kujirachan CHiPS included)
+#   ./fetch-all.sh --only hy4       only Tencent Hy4-Flash (SQ-64/96/128 + Engram-Q8 + Vision)
+#   ./fetch-all.sh --only ling      only inclusionAI Ling-3.2-Air (SQ-96 + Vision + MTP)
 #   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:
@@ -64,7 +83,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith|nemochonk) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift, ornith or nemochonk" >&2; exit 2 ;; esac
+case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith|nemochonk|dsv41|glimmer|hy4|ling) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift, ornith, nemochonk, dsv41, glimmer, hy4 or ling" >&2; exit 2 ;; esac
 
 ROOT=${MODELS_DIR:-$HOME/models}
 STATE=$ROOT/.revisions
@@ -75,6 +94,10 @@ FN=$ROOT/flashnext/qwen3.8-flash-next
 SWIFT=$ROOT/flashnext/swift-1.5
 ORN=$ROOT/ornith/ornith-1.5-35b-a3b
 NEM=$ROOT/nemochonk/nemochonk-nano-95b-a7b
+DSV41=$ROOT/deepseek41
+GLIM=$ROOT/glimmer
+HY4=$ROOT/hy4-flash
+LING=$ROOT/ling-3.2-air
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 note() { printf '%s\n' "$*"; }
@@ -107,9 +130,19 @@ FN_UNS=unsloth/Qwen3.8-Flash-Next-GGUF
 SW_FN=ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF
 ORN_REPO=ornith-ai/Ornith-1.5-35B-A3B-GGUF
 NEM_REPO=strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
+NEM_CHIPS=Kujirachan/NemoChonk-Nano-95B-A7B-Preview-CHiPS-Abliterated-Strata
+NEM_GSQ=ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF
 ATOM_Q4=AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
 ABIR_Q4=Abiray/Qwen4-35B-A3B-GSQ-RCO-Uncensored-abliterated-GGUF
-REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO" "$NEM_REPO" "$ATOM_Q4" "$ABIR_Q4")
+DSV41_REPO=ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF
+GLIM_GSQ=ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF
+GLIM_UNS=unsloth/Muse-Glimmer-1.5-30B-GGUF
+GLIM_META=meta-models/Muse-Glimmer-1.5-30B-GGUF
+GLIM_KJ_GSQ=Kujirachan/Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-GGUF
+GLIM_KJ_UNS=Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF
+HY4_REPO=strata-engine/Hy4-Flash-Strata
+LING_REPO=strata-engine/Ling-3.2-Air-Strata
+REPOS=("$UNS_Q4" "$ISTA_Q4" "$ABL_Q4" "$UKIS_Q4" "$STR_Q4" "$STR_INK" "$DF_INK" "$ISTA_INK" "$UNS_INK" "$FN_UNS" "$SW_FN" "$ORN_REPO" "$NEM_REPO" "$NEM_CHIPS" "$NEM_GSQ" "$ATOM_Q4" "$ABIR_Q4" "$DSV41_REPO" "$GLIM_GSQ" "$GLIM_UNS" "$GLIM_META" "$GLIM_KJ_GSQ" "$GLIM_KJ_UNS" "$HY4_REPO" "$LING_REPO")
 # last known good revision per repo — used only when the HF API cannot be reached
 FALLBACK=(
   3260a77d6f04ad2a5b227b1915b6a1d148140fad
@@ -125,8 +158,18 @@ FALLBACK=(
   99bb8f7f95c7aa7b24a36a7786a4f657b30f5d3d
   12393612fd4f730ff5aadc23e9b8f9648aa49ceb
   d3b310494081437ae27c6617e733d733ce43a098
+  4df19563a6ffb0e1cb9b54263d86ecca28671766
+  113bcf6123acaa456a3cba0e9427f029387358e4
   c2fc3f679f1b67e461fb304a25985f73804dfbf5
   8146eb9103ec713fe1b0d34d8d3e93a90283e2ff
+  main
+  50d3ef7c9a9df569ab7ada95cb9bd816bb9279e1
+  3fd47b689ebdc2e160b537717cae869a85e1811a
+  916bf4e6737f6e99751310a7d4c569f21da516aa
+  9e3e604a7b647394e010210f46a21a3c8cc1be33
+  aabba3b4719fd57174013a62edaf77c0accb6708
+  main
+  main
 )
 
 declare -A SHA
@@ -710,8 +753,8 @@ ornith() {
 # + the Python-side files). The companions and tokenizer/ live once in shared/
 # and are linked into each build folder, the same layout as the other families.
 nemochonk() {
-  local dir=$NEM/shared q lc qd dmtp vis tok f
-  local quants=${NEMOCHONK_QUANTS:-Ultra Compact}
+  local dir=$NEM/shared q lc qd dmtp vis tok f repo flocal
+  local quants=${NEMOCHONK_QUANTS:-Ultra Compact CHiPS-Ultra CHiPS-Compact GSQ-RCO-IQ2_XXS GSQ-RCO-IQ2_XS GSQ-RCO-IQ2_S GSQ-RCO-IQ3_XXS GSQ-RCO-IQ3_S}
   dmtp=NemoChonk-Nano-95B-A7B-DMTP5.strata
   vis=NemoChonk-Nano-95B-A7B-Vision.strata
   [ "$MODE" = check ] || mkdir -p "$dir/tokenizer"
@@ -730,17 +773,154 @@ nemochonk() {
   done
   for q in $quants; do
     lc=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
-    case $lc in ultra|compact) ;; *) warn "nemochonk has no $q build - skipped"; continue ;; esac
     qd=$NEM/$lc
-    f=NemoChonk-Nano-95B-A7B-$q.strata
-    has_file "$NEM_REPO" "$f" || { warn "$NEM_REPO no longer ships $f"; continue; }
+    case $lc in
+      ultra|compact)
+        repo=$NEM_REPO; f=NemoChonk-Nano-95B-A7B-$q.strata ;;
+      chips-ultra|chips-compact)
+        # the CHiPS repo keeps the official file names (setup.py REMOTE_FILENAMES);
+        # the engine reads the pack as NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-<build>.strata
+        n=$(printf '%s' "${lc#chips-}" | tr '[:lower:]' '[:upper:]')
+        repo=$NEM_CHIPS; f=NemoChonk-Nano-95B-A7B-$n.strata
+        flocal=NemoChonk-Nano-95B-A7B-CHiPS-Abliterated-$n.strata ;;
+      gsq-rco-*)
+        g=$(printf '%s' "${lc#gsq-rco-}" | tr '[:lower:]' '[:upper:]')
+        repo=$NEM_GSQ; f=NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-$g.gguf ;;
+      *) warn "nemochonk has no $q build - skipped"; continue ;;
+    esac
+    has_file "$repo" "$f" || { warn "$repo no longer ships $f"; continue; }
     [ "$MODE" = check ] || mkdir -p "$qd"
-    dl "nemochonk $lc" "$qd" "$NEM_REPO" "$f"
+    dl "nemochonk $lc" "$qd" "$repo" "$f"
+    if [ -n "$flocal" ]; then
+      [ "$MODE" = check ] && flocal= && continue
+      if [ -f "$qd/$f" ]; then
+        mv -f "$qd/$f" "$qd/$flocal"
+        EXPECT[-1]="$repo|$f|$qd/$flocal"   # the size check follows the renamed file
+      fi
+      flocal=
+    fi
     [ "$MODE" = check ] && continue
     for f in "$dmtp" "$vis"; do
       [ -e "$dir/$f" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/$f")" "$qd/$f"
     done
     [ -d "$dir/tokenizer" ] && ln -sfn "$(realpath --relative-to "$qd" "$dir/tokenizer")" "$qd/tokenizer"
+  done
+}
+
+# ── DeepSeek-V4.1-Flash-1214 GSQ-RCO (setup.py DSV41_FAMILIES, `strata-dsv41`) ─
+# Flat family folder ~/models/deepseek41 (setup.py dsv41_folder): all three
+# builds' shards, the shared Engram IQ4_NL table, the dspark MXFP4 drafter and
+# the mmproj Q8_0 picture reader sit in it side by side — the setup reads the
+# companions by filename from the build's folder, so no per-build subfolders.
+dsv41() {
+  local dir=$DSV41 f q n
+  local quants=${DSV41_QUANTS:-IQ1_S IQ1_M IQ2_XXS}
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  for f in DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf; do
+    if has_file "$DSV41_REPO" "$f"; then
+      dl "dsv41 shared: $f" "$dir" "$DSV41_REPO" "$f"
+    else
+      warn "$DSV41_REPO no longer ships $f — left out"
+    fi
+  done
+  for q in $quants; do
+    case $q in IQ1_S|IQ1_M|IQ2_XXS) ;; *) warn "dsv41 has no $q build — skipped"; continue ;; esac
+    n=0
+    for i in 1 2 3 4 5; do
+      f=$(printf 'DeepSeek-V4.1-Flash-1214-GSQ-RCO-%s-0000%s-of-00005.gguf' "$q" "$i")
+      has_file "$DSV41_REPO" "$f" || { warn "$DSV41_REPO has no $f — build $q incomplete"; break; }
+      dl "dsv41 $q (shard $i/5)" "$dir" "$DSV41_REPO" "$f"
+      n=$((n+1))
+    done
+    [ $n -eq 5 ] || FAIL=$((FAIL+1))
+  done
+}
+
+# ── Meta Muse-Glimmer 1.5 30B (setup.py GLIMMER_FAMILIES, `strata-glimmer`) ───
+# Flat family folder ~/models/glimmer (setup.py glimmer_folder): 12 build GGUFs
+# (4 GSQ-RCO IQ2_XS..IQ3_S, 7 Unsloth NVFP4..BF16, Meta INT4-Q4_K) plus the
+# companions every build reads from its folder: the shared dflash Q4_K drafter,
+# the Q8_0 and BF16 mmprojs, and the INT4-Q4_K dflash + mmproj sidecars.
+glimmer() {
+  local dir=$GLIM f g
+  local quants=${GLIMMER_QUANTS:-GSQ-RCO-IQ2_XS GSQ-RCO-IQ2_S GSQ-RCO-IQ3_XXS GSQ-RCO-IQ3_S NVFP4 UD-Q4_K_XL UD-IQ4_XS UD-Q5_K_XL UD-Q6_K_XL Q8_0 BF16 INT4-Q4_K GSQ-RCO-CHiPS-IQ2_XS GSQ-RCO-CHiPS-IQ2_S GSQ-RCO-CHiPS-IQ3_XXS GSQ-RCO-CHiPS-IQ3_S CHiPS-NVFP4 CHiPS-UD-Q4_K_XL CHiPS-UD-IQ4_XS CHiPS-UD-Q5_K_XL CHiPS-UD-Q6_K_XL CHiPS-Q8_0 CHiPS-BF16}
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  for g in "$GLIM_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-IQ2_XS.gguf" "$GLIM_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-IQ2_S.gguf" \
+           "$GLIM_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf" "$GLIM_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf" \
+           "$GLIM_UNS:Muse-Glimmer-1.5-30B-NVFP4.gguf" "$GLIM_UNS:Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf" \
+           "$GLIM_UNS:Muse-Glimmer-1.5-30B-UD-IQ4_XS.gguf" "$GLIM_UNS:Muse-Glimmer-1.5-30B-UD-Q5_K_XL.gguf" \
+           "$GLIM_UNS:Muse-Glimmer-1.5-30B-UD-Q6_K_XL.gguf" "$GLIM_UNS:Muse-Glimmer-1.5-30B-Q8_0.gguf" \
+           "$GLIM_UNS:Muse-Glimmer-1.5-30B-BF16.gguf" "$GLIM_META:Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf" \
+           "$GLIM_KJ_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ2_XS.gguf" \
+           "$GLIM_KJ_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ2_S.gguf" \
+           "$GLIM_KJ_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ3_XXS.gguf" \
+           "$GLIM_KJ_GSQ:Muse-Glimmer-1.5-30B-GSQ-RCO-CHiPS-Abliterated-IQ3_S.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-NVFP4.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q4_K_XL.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ4_XS.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q5_K_XL.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-Q6_K_XL.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-Q8_0.gguf" \
+           "$GLIM_KJ_UNS:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-BF16.gguf"; do
+    repo=${g%%:*}; f=${g#*:}
+    b=${f#Muse-Glimmer-1.5-30B-}
+    b=${b/-Abliterated/}   # the CHiPS repos name the file with "-Abliterated"; the build key is CHiPS-<quant>
+    case " $quants " in *" $b "*) ;; *) continue ;; esac
+    if has_file "$repo" "$f"; then
+      dl "glimmer $f" "$dir" "$repo" "$f"
+    else
+      warn "$repo no longer ships $f — skipped"
+    fi
+  done
+  for g in "$GLIM_META:dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf" "$GLIM_META:mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf" \
+           "$GLIM_META:mmproj-Muse-Glimmer-1.5-30B-BF16.gguf" "$GLIM_META:dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf" \
+           "$GLIM_META:mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"; do
+    repo=${g%%:*}; f=${g#*:}
+    if has_file "$repo" "$f"; then
+      dl "glimmer shared: $f" "$dir" "$repo" "$f"
+    else
+      warn "$repo no longer ships $f — left out"
+    fi
+  done
+}
+
+# ── Tencent Hy4-Flash (setup.py HY4_FAMILIES, `.strata` packs) ────────────────
+# Flat family folder ~/models/hy4-flash (setup.py hy4_folder): the three SQ
+# builds and the Engram-Q8 shard they share sit in it side by side, plus the
+# Vision shard for pictures.
+hy4() {
+  local dir=$HY4 f
+  local quants=${HY4_QUANTS:-SQ-64 SQ-96 SQ-128}
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  for f in Hy4-Flash-Engram-Q8.strata Hy4-Flash-Vision.strata; do
+    if has_file "$HY4_REPO" "$f"; then
+      dl "hy4 shared: $f" "$dir" "$HY4_REPO" "$f"
+    else
+      warn "$HY4_REPO no longer ships $f — left out"
+    fi
+  done
+  for q in $quants; do
+    case $q in SQ-64|SQ-96|SQ-128) ;; *) warn "hy4 has no $q build — skipped"; continue ;; esac
+    f=Hy4-Flash-$q.strata
+    has_file "$HY4_REPO" "$f" || { warn "$HY4_REPO no longer ships $f — skipped"; continue; }
+    dl "hy4 $q" "$dir" "$HY4_REPO" "$f"
+  done
+}
+
+# ── inclusionAI Ling-3.2-Air (setup.py LING32_FAMILIES, `.strata` packs) ──────
+# Flat family folder ~/models/ling-3.2-air (setup.py ling32_folder): the one SQ-96
+# build, the Vision shard (pictures) and the MTP sidecar (990 MB, revision
+# ff099487). The SQ-96 pack answers 404 at the published repo today — the file
+# is fetched when upstream uploads it; the run reports it as missing.
+ling32() {
+  local dir=$LING f
+  [ "$MODE" = check ] || mkdir -p "$dir"
+  for f in Ling-3.2-Air-Vision.strata Ling-3.2-Air-MTP.strata Ling-3.2-Air-SQ-96.strata; do
+    if has_file "$LING_REPO" "$f"; then
+      dl "ling32 $f" "$dir" "$LING_REPO" "$f"
+    else
+      warn "$LING_REPO has no $f (not published yet) — skipped"
+    fi
   done
 }
 
@@ -752,6 +932,10 @@ run_fn()     { flashnext; }
 run_swift()  { swift; }
 run_ornith() { ornith; }
 run_nemochonk() { nemochonk; }
+run_dsv41()  { dsv41; }
+run_glimmer() { glimmer; }
+run_hy4()    { hy4; }
+run_ling()   { ling32; }
 
 note ""
 case $ONLY in
@@ -762,7 +946,11 @@ case $ONLY in
   swift)   run_swift ;;
   ornith)  run_ornith ;;
   nemochonk) run_nemochonk ;;
-  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith; note ""; run_nemochonk ;;
+  dsv41)   run_dsv41 ;;
+  glimmer) run_glimmer ;;
+  hy4)     run_hy4 ;;
+  ling)    run_ling ;;
+  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith; note ""; run_nemochonk; note ""; run_dsv41; note ""; run_glimmer; note ""; run_hy4; note ""; run_ling ;;
 esac
 
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
@@ -778,7 +966,7 @@ if [ "$MODE" != check ]; then
     while IFS= read -r -d '' f; do
       find "$d" -maxdepth 1 -type f -newer "$f" -print -quit 2>/dev/null | grep -q . && rm -f "$f"
     done < <(find "$md" -name '*.incomplete' -print0 2>/dev/null)
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" "$DSV41" "$GLIM" "$HY4" "$LING" -type d -path '*/.cache/huggingface/download' 2>/dev/null)
 fi
 for e in "${EXPECT[@]}"; do
   IFS='|' read -r repo rp lp <<< "$e"
@@ -802,7 +990,7 @@ if [ "$MODE" != check ]; then
     else
       warn "broken symlink: ${l#$ROOT/} -> ${t:-?}"; BAD=$((BAD+1))
     fi
-  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" -type l 2>/dev/null)
+  done < <(find "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" "$DSV41" "$GLIM" "$HY4" "$LING" -type l 2>/dev/null)
 fi
 
 [ "$MODE" = fetch ] && cp "$TMP/revisions" "$STATE"
@@ -818,4 +1006,4 @@ if [ "$FAIL" -gt 0 ] || [ "$BAD" -gt 0 ]; then
   exit 1
 fi
 note "=== done — all files present, current, and verified against the resolved revisions"
-du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" 2>/dev/null
+du -sh "$Q4" "$STRATA" "$INK" "$ROOT/flashnext" "$ROOT/ornith" "$ROOT/nemochonk" "$DSV41" "$GLIM" "$HY4" "$LING" 2>/dev/null
