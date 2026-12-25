@@ -408,8 +408,13 @@ done
 - **Xet is 8x slower on this host** (5.8 vs 44.9 MB/s measured on the same file), so the script exports
   `HF_HUB_DISABLE_XET=1` unless `HF_HUB_XET=1`. An `HF_TOKEN` (from `~/.bashrc`) matters: ~43 MB/s sustained,
   and that ceiling is shared across parallel fetches, so more streams do not go faster.
-- **MLX needs mlx-lm from git main**, not PyPI: the release has no `qwen4_exp` and fails with
-  `Model type qwen4_moe not supported`. `scripts/setup-mlx-server.sh` installs exactly that overlay.
+- **MLX runs on the omarchy-mlx engine** (Apple GPU through Mesa Borealis/Aurora Vulkan), not PyPI's
+  `mlx-lm`: `scripts/setup-mlx-server.sh` installs the pinned upstream release (v0.7.58) plus the
+  vendored `qwen4_exp` / `qwen4_moe` model packages the release installer skips, so `qwen4_moe` and
+  `qwen4_exp` packs load. The SelfForge MLX packs live under `~/models/selfforge/` (above); the 62
+  recent/popular MLX presets — Qwen4-35B-A3B, Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi,
+  LFM2.5, Ministral 3, Inkling 2, Bonsai, Laya — live under `~/models/mlx/<id>/` and are fetched by
+  `sh ~/models/fetch-mlx.sh` (see `mlx/model-presets.json` and `docs/scripts.md`).
 
 Serve:
 
@@ -418,6 +423,27 @@ llama-server -m $Q/iq2_s/SelfForge-35B-gen3.2-IQ2_S.gguf --alias selfforge-35b -
   -ctk q8_0 -ctv q8_0 --port 8080           # llama.cpp v1.1.1+ has LLM_ARCH_QWEN4EXP
 mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090    # after setup-mlx-server.sh
 ```
+
+## MLX lane — the 62 omarchy-mlx presets (`fetch-mlx.sh` + `mlx/model-presets.json`)
+
+The omarchy-mlx / Apple-GPU-Vulkan lane's own presets are listed in `mlx/model-presets.json` (installed
+as `~/models/mlx-presets.json` by `apply.sh`, and `~/.local/share/mlx-server/model-presets.json` by
+`setup-mlx-server.sh`) and fetched into `~/models/mlx/<id>/`:
+
+```sh
+sh ~/models/fetch-mlx.sh --check          # plan + sizes, downloads nothing
+sh ~/models/fetch-mlx.sh --only qwen4     # Qwen4-35B-A3B group (oQ4e-mtp, 4bit, 4bit-text, 3/5/6/8-bit…)
+sh ~/models/fetch-mlx.sh --only qwen4,qwen3.8-27b-4bit,gemma-4-e4b-it-4bit
+sh ~/models/fetch-mlx.sh --only all       # every non-huge preset; --only huge adds the >100 GB packs
+mlx-server --presets                      # READY/ABSENT + engine support per preset
+mlx-omarchy-serve serve ~/models/mlx/qwen4-35b-a3b-oq4e-mtp --port 8090
+```
+
+It resolves each repo's current HF head (the preset's pinned revision is the offline fallback), keeps
+its own `~/models/.revisions-mlx`, verifies every file's remote size, and is also reachable from
+`fetch-all.sh --only mlx` (or the default run; `MLX_ONLY=qwen4` narrows it). Families covered: Qwen4,
+Qwen3.8, Qwen3.5, Qwen3, Gemma 4, GLM-4.7, MiniMax M2.x, Kimi K2.x, LFM2.5, Ministral 3, Inkling 2,
+Bonsai, Laya.
 
 ## DeepSeek V4.1 Flash — `ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF`, one flat family folder
 ```sh

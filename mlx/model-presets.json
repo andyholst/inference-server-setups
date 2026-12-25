@@ -1,0 +1,968 @@
+{
+  "version": 1,
+  "engine": "omarchy-mlx \u2014 MLX on the Apple GPU through Mesa Borealis/Aurora Vulkan (mlx-omarchy-serve / mlx_lm server)",
+  "updated": "2026-12-25",
+  "notes": [
+    "MLX (safetensors) packs for the omarchy-mlx engine (Apple GPU, Vulkan Borealis/Aurora). Strata and llama.cpp cannot load them; GGUF builds of the same families stay in their own fetch scripts.",
+    "Groups narrow fetch-mlx.sh: --only qwen4|qwen3.8|qwen3.5|gemma4|glm4.7|minimax|kimi|lfm2.5|ministral3|inkling2|small|recent|popular|huge|<id>. Default --only all skips the huge (>100 GB) packs; name them with --only huge or --only <id>.",
+    "Qwen4-35B-A3B packs declare model_type qwen4_moe; omarchy-mlx serves them through its vendored qwen4_moe -> qwen4_exp packages (setup-mlx-server.sh installs them).",
+    "engine mlx-lm = served by mlx_lm server (both mlx-server and mlx-omarchy-serve); module:* = served only by mlx-omarchy-serve's module backend (laya / bonsai use these).",
+    "Sizes are the full HF repo (weights + tokenizer/meta) in GB; context is the checkpoint's declared window (laya: 512 from the omarchy-mlx catalog).",
+    "Catalog entries without a serve backend here are omitted: deepseek-v41 (DeepSeek-V4.1-Flash), hy_v4_flash (Hy4.1-flash), minimax_m3_vl (MiniMax-M3.1-Flash), gemma4_unified (Gemma-4-12B) have no module in this mlx_lm/omarchy-mlx build."
+  ],
+  "models": [
+    {
+      "id": "qwen4-35b-a3b-oq4e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+      "revision": "b2ba2a33a33b9885ec2795ad418bcf54735499d1",
+      "model_type": "qwen4_moe",
+      "quant": "4bit oQ4e+MTP",
+      "size_gb": 35.2,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "recent",
+        "popular"
+      ],
+      "notes": "Qwen4-35B-A3B MoE, Day-0 Apple-Silicon pick; host-RAM PLE offload; MTP head"
+    },
+    {
+      "id": "qwen4-35b-a3b-4bit",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-4bit",
+      "revision": "8f55c0174eea7d6ee46ccaefdc1b59b219800209",
+      "model_type": "qwen4_moe",
+      "quant": "4bit",
+      "size_gb": 32.2,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "recent",
+        "popular"
+      ],
+      "notes": "plain 4-bit Qwen4-35B-A3B MLX pack"
+    },
+    {
+      "id": "qwen4-35b-a3b-4bit-text",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-4bit-text",
+      "revision": "a273992c21ffb7ce7fdfd67c360a6497d5bb364f",
+      "model_type": "qwen4_moe",
+      "quant": "4bit text-only",
+      "size_gb": 31.3,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "recent"
+      ],
+      "notes": "text-only Qwen4-35B-A3B 4-bit"
+    },
+    {
+      "id": "qwen4-35b-a3b-oq3e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-oQ3e-mtp",
+      "revision": "95e250a45e26d247056b33964ccea908bc3ac1cf",
+      "model_type": "qwen4_moe",
+      "quant": "3bit oQ3e+MTP",
+      "size_gb": 30.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4",
+        "recent"
+      ],
+      "notes": "~31 GB Qwen4-35B-A3B with MTP; tighter fit than oQ4e"
+    },
+    {
+      "id": "qwen4-35b-a3b-3bit",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-3bit",
+      "revision": "1eb06ea4deb54f888e9b32d5680a4516db8401f4",
+      "model_type": "qwen4_moe",
+      "quant": "3bit",
+      "size_gb": 25.2,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "25 GB 3-bit Qwen4-35B-A3B"
+    },
+    {
+      "id": "qwen4-35b-a3b-3bit-text",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-3bit-text",
+      "revision": "4516e87f30a760cf71d80a71b3f36fbdd866242a",
+      "model_type": "qwen4_moe",
+      "quant": "3bit text-only",
+      "size_gb": 24.3,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "smallest Qwen4-35B-A3B text pack"
+    },
+    {
+      "id": "qwen4-35b-a3b-oq5e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-oQ5e-mtp",
+      "revision": "7b8615a3069558ddf08dfe1cfd0034a3a279fc9b",
+      "model_type": "qwen4_moe",
+      "quant": "5bit oQ5e+MTP",
+      "size_gb": 41.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "5-bit Qwen4-35B-A3B with MTP"
+    },
+    {
+      "id": "qwen4-35b-a3b-oq6e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-oQ6e-mtp",
+      "revision": "d60cd0314fde847dc6e2eae7ed757006fefbb7ed",
+      "model_type": "qwen4_moe",
+      "quant": "6bit oQ6e+MTP",
+      "size_gb": 48.7,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "6-bit Qwen4-35B-A3B with MTP"
+    },
+    {
+      "id": "qwen4-35b-a3b-6bit",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-6bit",
+      "revision": "019909c5435af1b764de1d342cfd710d1e90fbcb",
+      "model_type": "qwen4_moe",
+      "quant": "6bit",
+      "size_gb": 46.1,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "6-bit Qwen4-35B-A3B"
+    },
+    {
+      "id": "qwen4-35b-a3b-6bit-text",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-6bit-text",
+      "revision": "fecea25b27ab18ee40217e20f1e5277ec10cf472",
+      "model_type": "qwen4_moe",
+      "quant": "6bit text-only",
+      "size_gb": 45.2,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "6-bit text-only Qwen4-35B-A3B"
+    },
+    {
+      "id": "qwen4-35b-a3b-oq8e-mtp",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-oQ8e-mtp",
+      "revision": "a6ecad024f2202ba0f0969d5f98d2e4498494619",
+      "model_type": "qwen4_moe",
+      "quant": "8bit oQ8e+MTP",
+      "size_gb": 62.1,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "8-bit Qwen4-35B-A3B with MTP"
+    },
+    {
+      "id": "qwen4-35b-a3b-8bit",
+      "family": "qwen4",
+      "repo": "mlx-community/Qwen4-35B-A3B-8bit",
+      "revision": "b53e4e4ca4baad8b669c019e3d84f5235bbc3f91",
+      "model_type": "qwen4_moe",
+      "quant": "8bit",
+      "size_gb": 59.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen4"
+      ],
+      "notes": "8-bit Qwen4-35B-A3B"
+    },
+    {
+      "id": "qwen3.8-27b-4bit",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-4bit",
+      "revision": "b935172e4bb5dcd0543774a34748fb92422e3027",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 16.1,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8",
+        "recent",
+        "popular"
+      ],
+      "notes": "Qwen3.8-27B 4-bit; curated qualified pick, comfortable on 45 GB"
+    },
+    {
+      "id": "qwen3.8-27b-8bit",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-8bit",
+      "revision": "1159008f24a3f97d7afd366fcfee9a79f3bd2b94",
+      "model_type": "qwen3_5",
+      "quant": "8bit",
+      "size_gb": 29.5,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8",
+        "recent"
+      ],
+      "notes": "Qwen3.8-27B 8-bit"
+    },
+    {
+      "id": "qwen3.8-27b-bf16",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-bf16",
+      "revision": "379e708436c8372e6ac00b77de31622a0e6bc801",
+      "model_type": "qwen3_5",
+      "quant": "bf16",
+      "size_gb": 54.7,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8"
+      ],
+      "notes": "Qwen3.8-27B bf16"
+    },
+    {
+      "id": "qwen3.8-27b-mxfp4",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-mxfp4",
+      "revision": "bbdfd10ffe011ed8df7552800ba48b7b2a0b5728",
+      "model_type": "qwen3_5",
+      "quant": "mxfp4",
+      "size_gb": 15.2,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8",
+        "recent"
+      ],
+      "notes": "Qwen3.8-27B MXFP4 (15 GB)"
+    },
+    {
+      "id": "qwen3.8-27b-nvfp4",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-nvfp4",
+      "revision": "f9cb6495054684578f19bf751882716f87542a96",
+      "model_type": "qwen3_5",
+      "quant": "nvfp4",
+      "size_gb": 16.1,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8",
+        "recent"
+      ],
+      "notes": "Qwen3.8-27B NVFP4 (16 GB)"
+    },
+    {
+      "id": "qwen3.8-27b-mxfp8",
+      "family": "qwen3.8",
+      "repo": "mlx-community/Qwen3.8-27B-mxfp8",
+      "revision": "d091038e42504f19f8597502fffdec2c4a198eb5",
+      "model_type": "qwen3_5",
+      "quant": "mxfp8",
+      "size_gb": 28.7,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8"
+      ],
+      "notes": "Qwen3.8-27B MXFP8"
+    },
+    {
+      "id": "qwen3.8-35b-a3b-distill",
+      "family": "qwen3.8",
+      "repo": "empero-ai/Qwen3.8-35B-A3B-Distill",
+      "revision": "bcc2dbe2f21b213625df2dc1a5a690212373af07",
+      "model_type": "qwen3_5_moe",
+      "quant": "bf16",
+      "size_gb": 71.9,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8"
+      ],
+      "notes": "Qwen3.8-35B-A3B Distill unquantized (72 GB)"
+    },
+    {
+      "id": "qwen3.8-35b-a3b-distill-oq8",
+      "family": "qwen3.8",
+      "repo": "NovaeonStudio/Qwen3.8-35B-A3B-Distill-oQ8-fp16-mtp",
+      "revision": "9b50c08295d2e406c409fe673f544c3e85d7beca",
+      "model_type": "qwen3_5_moe",
+      "quant": "8bit oQ8+MTP",
+      "size_gb": 39.5,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.8",
+        "recent"
+      ],
+      "notes": "Qwen3.8-35B-A3B Distill oQ8/fp16 + MTP"
+    },
+    {
+      "id": "qwen3.5-9b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-9B-MLX-4bit",
+      "revision": "938d8919941c6e7efd3c7150eff7fe9d12afa631",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 6.0,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "recent",
+        "popular"
+      ],
+      "notes": "Qwen3.5-9B 4-bit; fast everyday coding model"
+    },
+    {
+      "id": "qwen3.5-4b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-4B-MLX-4bit",
+      "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 3.1,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "recent"
+      ],
+      "notes": "Qwen3.5-4B 4-bit; tiny 256K-context helper"
+    },
+    {
+      "id": "qwen3.5-2b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-2B-MLX-4bit",
+      "revision": "93760be4f1f69842a46bc13dbdc0f19e291392a3",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 1.7,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "small"
+      ],
+      "notes": "Qwen3.5-2B 4-bit (1.7 GB)"
+    },
+    {
+      "id": "qwen3.5-0.8b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-0.8B-4bit",
+      "revision": "da28692b5f139cb0ec58a356b437486b7dac7462",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 0.7,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "small"
+      ],
+      "notes": "Qwen3.5-0.8B 4-bit (0.7 GB)"
+    },
+    {
+      "id": "qwen3.5-27b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-27B-4bit",
+      "revision": "45797d2985a12c55e6473686e9ea91b95e959553",
+      "model_type": "qwen3_5",
+      "quant": "4bit",
+      "size_gb": 16.1,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "recent"
+      ],
+      "notes": "Qwen3.5-27B dense 4-bit"
+    },
+    {
+      "id": "qwen3.5-35b-a3b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-35B-A3B-4bit",
+      "revision": "1e20fd8d42056f870933bf98ca6211024744f7ec",
+      "model_type": "qwen3_5_moe",
+      "quant": "4bit",
+      "size_gb": 20.4,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5",
+        "recent"
+      ],
+      "notes": "Qwen3.5-35B-A3B MoE 4-bit (20 GB)"
+    },
+    {
+      "id": "qwen3.5-35b-a3b-8bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-35B-A3B-8bit",
+      "revision": "690e046ad0a71d206b054bb63b154e5106a91132",
+      "model_type": "qwen3_5_moe",
+      "quant": "8bit",
+      "size_gb": 37.7,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5"
+      ],
+      "notes": "Qwen3.5-35B-A3B MoE 8-bit"
+    },
+    {
+      "id": "qwen3.5-122b-a10b-4bit",
+      "family": "qwen3.5",
+      "repo": "mlx-community/Qwen3.5-122B-A10B-4bit",
+      "revision": "e9c67b08899964be5fdd069bb1b4bc8907fe68f5",
+      "model_type": "qwen3_5_moe",
+      "quant": "4bit",
+      "size_gb": 69.6,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "qwen3.5"
+      ],
+      "notes": "Qwen3.5-122B-A10B MoE 4-bit (70 GB)"
+    },
+    {
+      "id": "qwen3-4b-instruct-2507-4bit",
+      "family": "qwen3",
+      "repo": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+      "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+      "model_type": "qwen3",
+      "quant": "4bit",
+      "size_gb": 2.3,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "small",
+        "popular"
+      ],
+      "notes": "Qwen3-4B-Instruct-2507 4-bit; smallest curated chat pack"
+    },
+    {
+      "id": "gemma-4-e4b-it-4bit",
+      "family": "gemma4",
+      "repo": "mlx-community/gemma-4-e4b-it-4bit",
+      "revision": "475b9088d29754a3379866cf5aeb6b41acd313c2",
+      "model_type": "gemma4",
+      "quant": "4bit",
+      "size_gb": 5.2,
+      "context": 131072,
+      "engine": "mlx-lm",
+      "groups": [
+        "small",
+        "recent"
+      ],
+      "notes": "Gemma 4 E4B IT 4-bit; 128K window"
+    },
+    {
+      "id": "gemma-4-e2b-it-4bit",
+      "family": "gemma4",
+      "repo": "mlx-community/gemma-4-e2b-it-4bit",
+      "revision": "238767527555cb75a05732a84dff5d6ba0dd6809",
+      "model_type": "gemma4",
+      "quant": "4bit",
+      "size_gb": 3.6,
+      "context": 131072,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "Gemma 4 E2B IT 4-bit (3.6 GB)"
+    },
+    {
+      "id": "gemma-4-26b-a4b-it-4bit",
+      "family": "gemma4",
+      "repo": "mlx-community/gemma-4-26b-a4b-it-4bit",
+      "revision": "0d77464eeb233a2da68ebf9d7dc4edaac7db956d",
+      "model_type": "gemma4",
+      "quant": "4bit",
+      "size_gb": 15.4,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "Gemma 4 26B-A4B MoE 4-bit (15 GB)"
+    },
+    {
+      "id": "gemma-4-31b-it-4bit",
+      "family": "gemma4",
+      "repo": "mlx-community/gemma-4-31b-it-4bit",
+      "revision": "696d436c404745a59f30e4939a658162b0a9e57f",
+      "model_type": "gemma4",
+      "quant": "4bit",
+      "size_gb": 18.4,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "Gemma 4 31B dense 4-bit (18 GB)"
+    },
+    {
+      "id": "glm-4.7-flash-4bit",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-Flash-4bit",
+      "revision": "1454cffb1a21737e162f508e5bc70be9def89276",
+      "model_type": "glm4_moe_lite",
+      "quant": "4bit",
+      "size_gb": 16.9,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent",
+        "popular",
+        "small"
+      ],
+      "notes": "GLM-4.7 Flash 4-bit (17 GB)"
+    },
+    {
+      "id": "glm-4.7-flash-8bit",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-Flash-8bit",
+      "revision": "b3a202c6df57f7297fb351486938952352dcd25a",
+      "model_type": "glm4_moe_lite",
+      "quant": "8bit",
+      "size_gb": 31.8,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "GLM-4.7 Flash 8-bit (32 GB)"
+    },
+    {
+      "id": "glm-4.7-flash-bf16",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-Flash-bf16",
+      "revision": "8a41c558f63134c7d08f58f9c91b83183d214763",
+      "model_type": "glm4_moe_lite",
+      "quant": "bf16",
+      "size_gb": 59.9,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [],
+      "notes": "GLM-4.7 Flash bf16 (60 GB)"
+    },
+    {
+      "id": "glm-4.7-flash-4bit-mxfp4",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-Flash-4bit-mxfp4",
+      "revision": "ab7e419fd43c654847ea2eb81bac644be7928441",
+      "model_type": "glm4_moe_lite",
+      "quant": "4bit mxfp4",
+      "size_gb": 15.9,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "GLM-4.7 Flash MXFP4 4-bit (16 GB)"
+    },
+    {
+      "id": "glm-4.7-reap-50-mixed-3-4-bits",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-REAP-50-mixed-3-4-bits",
+      "revision": "a2d3dcf63ce965260a9834aa7c8b2be0159527c5",
+      "model_type": "glm4_moe",
+      "quant": "3-4bit mixed",
+      "size_gb": 84.5,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [],
+      "notes": "GLM-4.7 REAP-50 pruned 3.7-bit (~85 GB)"
+    },
+    {
+      "id": "glm-4.7-reap-50-mxfp4",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-REAP-50-mxfp4",
+      "revision": "9ad1984a355f7593fcc2db1c08576f68ec8c2f12",
+      "model_type": "glm4_moe",
+      "quant": "mxfp4",
+      "size_gb": 98.2,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [],
+      "notes": "GLM-4.7 REAP-50 pruned MXFP4 (~98 GB)"
+    },
+    {
+      "id": "glm-4.7-4bit",
+      "family": "glm4.7",
+      "repo": "mlx-community/GLM-4.7-4bit",
+      "revision": "0e9f6c4babaef5d5fd04c9efc8770ef234b6d576",
+      "model_type": "glm4_moe",
+      "quant": "4bit",
+      "size_gb": 198.6,
+      "context": 202752,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "GLM-4.7 4-bit (~199 GB)"
+    },
+    {
+      "id": "minimax-m2.7-4bit",
+      "family": "minimax",
+      "repo": "mlx-community/MiniMax-M2.7-4bit",
+      "revision": "66d2e5cb7c5cda05251b4625c504af4b034df7ff",
+      "model_type": "minimax_m2",
+      "quant": "4bit",
+      "size_gb": 128.7,
+      "context": 196608,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge",
+        "recent"
+      ],
+      "notes": "MiniMax-M2.7 4-bit (~129 GB)"
+    },
+    {
+      "id": "minimax-m2.7-6bit",
+      "family": "minimax",
+      "repo": "mlx-community/MiniMax-M2.7-6bit",
+      "revision": "14f32d86ea920dd9dc0a8dbb8e83690b78725b02",
+      "model_type": "minimax_m2",
+      "quant": "6bit",
+      "size_gb": 185.8,
+      "context": 196608,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "MiniMax-M2.7 6-bit (~186 GB)"
+    },
+    {
+      "id": "minimax-m2.1-4bit",
+      "family": "minimax",
+      "repo": "mlx-community/MiniMax-M2.1-4bit",
+      "revision": "d1c9115092167b919e0296d4087fc210f2e17ae0",
+      "model_type": "minimax_m2",
+      "quant": "4bit",
+      "size_gb": 128.7,
+      "context": 196608,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "MiniMax-M2.1 4-bit (~129 GB)"
+    },
+    {
+      "id": "minimax-m2.5-3bit",
+      "family": "minimax",
+      "repo": "mlx-community/MiniMax-M2.5-3bit",
+      "revision": "a583b889bd59a5335e0ba5f3c74bb25ed7f01aaf",
+      "model_type": "minimax_m2",
+      "quant": "3bit",
+      "size_gb": 100.1,
+      "context": 196608,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "MiniMax-M2.5 3-bit (~100 GB)"
+    },
+    {
+      "id": "kimi-k2.5",
+      "family": "kimi",
+      "repo": "mlx-community/Kimi-K2.5",
+      "revision": "351021afd838c866ce1a7374fce51d615773d2a8",
+      "model_type": "kimi_k25",
+      "quant": "4bit",
+      "size_gb": 657.6,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge",
+        "recent"
+      ],
+      "notes": "Kimi-K2.5 (~658 GB)"
+    },
+    {
+      "id": "kimi-k2.7-code-4bit",
+      "family": "kimi",
+      "repo": "mlx-community/Kimi-K2.7-Code-4bit",
+      "revision": "8cae31c2e10dd628768ca3043c4eab6ca669edb3",
+      "model_type": "kimi_k25",
+      "quant": "4bit",
+      "size_gb": 641.0,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge",
+        "recent"
+      ],
+      "notes": "Kimi-K2.7-Code 4-bit (~641 GB)"
+    },
+    {
+      "id": "kimi-k2.7-code-mlx-dq3_k_m-q8",
+      "family": "kimi",
+      "repo": "mlx-community/Kimi-K2.7-Code-mlx-DQ3_K_M-q8",
+      "revision": "1deaa47c7672f4974f32398327fd826fe0a8d7d0",
+      "model_type": "kimi_k25",
+      "quant": "3bit DQ q8",
+      "size_gb": 470.6,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "Kimi-K2.7-Code DQ3_K_M (~471 GB)"
+    },
+    {
+      "id": "lfm2.5-24b-a2b-optiq-4bit",
+      "family": "lfm2.5",
+      "repo": "mlx-community/LFM2.5-24B-A2B-OptiQ-4bit",
+      "revision": "b5552f7f7e597e2ca02653f89098dea86b8818af",
+      "model_type": "lfm2_moe",
+      "quant": "4bit OptiQ",
+      "size_gb": 16.7,
+      "context": 131072,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "LFM2.5-24B-A2B MoE OptiQ 4-bit (17 GB)"
+    },
+    {
+      "id": "lfm2.5-24b-a2b-preview-4bit",
+      "family": "lfm2.5",
+      "repo": "mlx-community/LFM2.5-24B-A2B-Preview-4bit",
+      "revision": "841b88acd6f7c4ab808813b465e758d5e4496eec",
+      "model_type": "lfm2_moe",
+      "quant": "4bit",
+      "size_gb": 13.5,
+      "context": 131072,
+      "engine": "mlx-lm",
+      "groups": [],
+      "notes": "LFM2.5-24B-A2B Preview 4-bit (14 GB)"
+    },
+    {
+      "id": "lfm2.5-8b-a1b-mlx-4bit",
+      "family": "lfm2.5",
+      "repo": "mlx-community/LFM2.5-8B-A1B-MLX-4bit",
+      "revision": "146590a491db88581884033023f51f6b49a27b89",
+      "model_type": "lfm2_moe",
+      "quant": "4bit",
+      "size_gb": 4.8,
+      "context": 128000,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "LFM2.5-8B-A1B MoE 4-bit (4.8 GB)"
+    },
+    {
+      "id": "lfm2.5-2.6b-4bit",
+      "family": "lfm2.5",
+      "repo": "mlx-community/LFM2.5-2.6B-4bit",
+      "revision": "72a08228cf703cd7dc0187abf4edbbd8e935f864",
+      "model_type": "lfm2",
+      "quant": "4bit",
+      "size_gb": 1.5,
+      "context": 128000,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "LFM2.5-2.6B 4-bit (1.5 GB)"
+    },
+    {
+      "id": "lfm2.5-1.2b-instruct-4bit",
+      "family": "lfm2.5",
+      "repo": "mlx-community/LFM2.5-1.2B-Instruct-4bit",
+      "revision": "dee2f8a2786e6648bb644a7ca40652842490034b",
+      "model_type": "lfm2",
+      "quant": "4bit",
+      "size_gb": 0.7,
+      "context": 128000,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "LFM2.5-1.2B Instruct 4-bit (0.7 GB)"
+    },
+    {
+      "id": "ministral-3-14b-instruct-2512-4bit",
+      "family": "ministral3",
+      "repo": "mlx-community/Ministral-3-14B-Instruct-2512-4bit",
+      "revision": "95b6f345475c8c8c92b7959d02f4ad86d3ba8384",
+      "model_type": "mistral3",
+      "quant": "4bit",
+      "size_gb": 8.5,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "Ministral 3 14B Instruct 2512 4-bit (8.5 GB)"
+    },
+    {
+      "id": "ministral-3-14b-reasoning-2512-4bit",
+      "family": "ministral3",
+      "repo": "mlx-community/Ministral-3-14B-Reasoning-2512-4bit",
+      "revision": "5f29dd2a57643b321229b4471029b678d4eab00f",
+      "model_type": "mistral3",
+      "quant": "4bit",
+      "size_gb": 8.5,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "Ministral 3 14B Reasoning 2512 4-bit (8.5 GB)"
+    },
+    {
+      "id": "ministral-3-8b-instruct-2512-4bit",
+      "family": "ministral3",
+      "repo": "mlx-community/Ministral-3-8B-Instruct-2512-4bit",
+      "revision": "182f003f01daa75f9de0f2c4d379722fd0bc1c61",
+      "model_type": "mistral3",
+      "quant": "4bit",
+      "size_gb": 5.6,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "recent"
+      ],
+      "notes": "Ministral 3 8B Instruct 2512 4-bit (5.6 GB)"
+    },
+    {
+      "id": "ministral-3-3b-instruct-2512-4bit",
+      "family": "ministral3",
+      "repo": "mlx-community/Ministral-3-3B-Instruct-2512-4bit",
+      "revision": "a962dcb09eee4169c890e544c9eb938f1113fdee",
+      "model_type": "mistral3",
+      "quant": "4bit",
+      "size_gb": 2.8,
+      "context": 262144,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "Ministral 3 3B Instruct 2512 4-bit (2.8 GB)"
+    },
+    {
+      "id": "inkling-2-mini-4bit",
+      "family": "inkling2",
+      "repo": "mlx-community/Inkling-2-Mini-oQ4e-mtp",
+      "revision": "3eea042751cd296b7266628a8342c1749242e1fe",
+      "model_type": "inkling2_loop",
+      "quant": "4bit oQ4e+MTP",
+      "size_gb": 16.9,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "small",
+        "recent",
+        "popular"
+      ],
+      "notes": "Inkling-2-Mini (inkling2_loop -> inkling2 remap), oQ4e + MTP"
+    },
+    {
+      "id": "inkling-2-mini-oq3e-mtp",
+      "family": "inkling2",
+      "repo": "mlx-community/Inkling-2-Mini-oQ3e-mtp",
+      "revision": "5552e32ec7a50fa8e9b0bfe2002aab72f8b78975",
+      "model_type": "inkling2_loop",
+      "quant": "3bit oQ3e+MTP",
+      "size_gb": 13.7,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "Inkling-2-Mini oQ3e + MTP (13.7 GB)"
+    },
+    {
+      "id": "inkling-2-mini-oq2.5e-mtp",
+      "family": "inkling2",
+      "repo": "mlx-community/Inkling-2-Mini-oQ2.5e-mtp",
+      "revision": "d4a4f3f555fdf6f06102de1865d07e8ac5effe6d",
+      "model_type": "inkling2_loop",
+      "quant": "2.5bit oQ2.5e+MTP",
+      "size_gb": 11.6,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "small"
+      ],
+      "notes": "Inkling-2-Mini oQ2.5e + MTP (11.6 GB)"
+    },
+    {
+      "id": "inkling-2-small-oq4e",
+      "family": "inkling2",
+      "repo": "mlx-community/Inkling-2-Small-oQ4e",
+      "revision": "973d9f96afd4dea8c5c2fe16caf01faaf1d8df24",
+      "model_type": "inkling2",
+      "quant": "4bit oQ4e",
+      "size_gb": 341.5,
+      "context": 1048576,
+      "engine": "mlx-lm",
+      "groups": [
+        "huge"
+      ],
+      "notes": "Inkling-2-Small oQ4e (~342 GB)"
+    },
+    {
+      "id": "bonsai-2-27b-mlx-2bit",
+      "family": "bonsai2",
+      "repo": "prism-ml/Ternary-Bonsai-2-27B-mlx-2bit",
+      "revision": "24b5937a4a104a44f790b6ccbd0c79b6fabd4299",
+      "model_type": "prism_hadamard_qwen35",
+      "quant": "2bit ternary",
+      "size_gb": 8.6,
+      "context": 262144,
+      "engine": "module:mlx_omarchy_bonsai2.server",
+      "groups": [
+        "small",
+        "catalog"
+      ],
+      "notes": "served by mlx-omarchy-serve's mlx_omarchy_bonsai2 module backend (not by mlx-server / mlx_lm server directly)"
+    },
+    {
+      "id": "laya-mlx",
+      "family": "laya",
+      "repo": "convaiinnovations/laya",
+      "revision": "ed6524f5ce8961e6b8dbd25004fa9b8ac8e80ec5",
+      "model_type": "laya",
+      "quant": "bf16",
+      "size_gb": 2.4,
+      "context": 512,
+      "engine": "module:mlx_omarchy_laya.server",
+      "groups": [
+        "small",
+        "catalog",
+        "decisions"
+      ],
+      "notes": "Laya decisions model, served by mlx-omarchy-serve's mlx_omarchy_laya module backend"
+    }
+  ]
+}

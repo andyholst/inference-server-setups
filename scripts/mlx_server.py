@@ -2,14 +2,18 @@
 """mlx-server — list what is in ~/models, say whether THIS mlx-lm can load it, serve the pick.
 
 Installed by inference-server-setups/scripts/setup-mlx-server.sh; the shim it writes to
-~/.local/bin/mlx-server sets MLX_SERVER_PY / MLX_SERVER_PYLIB / MLX_SERVER_ICD and runs this file
-with the packaged MLX interpreter.
+~/.local/bin/mlx-server pins the omarchy-mlx interpreter (~/.local/share/mlx-omarchy/venv) and runs
+this file with it. The curated MLX presets live in mlx/model-presets.json (installed to
+~/.local/share/mlx-server/model-presets.json).
 
     mlx-server --list                every model directory under ~/models: state, arch, mlx-lm support
+    mlx-server --presets [PATTERN]   the curated MLX presets: id, family, model_type, engine, quant,
+                                     size, context, and which ones are READY on disk
     mlx-server --support [PATTERN]   the model_types the installed mlx-lm implements (from its own tree)
-    mlx-server --check               overlay/packaged versions, GPU device, model types that must import
+    mlx-server --check               engine/venv versions, GPU device, model types that must import
     mlx-server                       picker (fzf, then gum, then a number) and serve the pick
-    mlx-server <dir|hf-repo> [...]   serve that model; every other flag goes to mlx_lm.server
+    mlx-server <preset|dir|hf-repo>  serve that model (a curated preset id resolves under ~/models/mlx/);
+                                     every other flag goes to mlx_lm server
 
 Support is decided by the engine, not by a list in a README: the model_type in a pack's config.json is
 resolved through mlx-lm's own MODEL_REMAPPING and then the module is imported. A pack whose module is
@@ -30,6 +34,41 @@ PYLIB = os.environ.get("MLX_SERVER_PYLIB") or os.path.join(
 ICD = os.environ.get("MLX_SERVER_ICD", "")
 MODELS = Path(os.environ.get("MODELS_DIR") or Path.home() / "models")
 DEFAULT_PORT = int(os.environ.get("MLX_SERVER_PORT") or 8090)
+MLX_MODELS = MODELS / "mlx"
+
+
+def presets_path() -> Path:
+    """The curated MLX preset list: env override, the installed copy, then the repo tree."""
+    cands = [os.environ.get("MLX_SERVER_PRESETS", "")]
+    cands += [
+        str(Path(os.environ.get("MLX_SERVER_PREFIX", str(Path.home() / ".local/share/mlx-server"))) / "model-presets.json"),
+        str(Path(__file__).resolve().with_name("model-presets.json")),
+        str(Path(__file__).resolve().parent.parent / "mlx" / "model-presets.json"),
+    ]
+    for c in cands:
+        if c and Path(c).is_file():
+            return Path(c)
+    return Path(cands[1])
+
+
+def load_presets() -> list[dict]:
+    p = presets_path()
+    if not p.is_file():
+        return []
+    try:
+        doc = json.loads(p.read_text())
+    except Exception:
+        return []
+    rows = doc.get("models") if isinstance(doc, dict) else doc
+    return [r for r in (rows or []) if isinstance(r, dict) and r.get("id")]
+
+
+def preset_by_id(pid: str) -> dict | None:
+    for r in load_presets():
+        if r.get("id") == pid:
+            return r
+    return None
+
 
 _child_env = dict(os.environ)
 _child_env["PYTHONPATH"] = PYLIB + ((":" + _child_env["PYTHONPATH"]) if _child_env.get("PYTHONPATH") else "")
@@ -58,13 +97,18 @@ def versions() -> tuple[str, str, str]:
 
 
 def engine_model_types() -> list[str]:
-    """Every model_type the installed mlx-lm implements, read from its own models/ tree."""
+    """Every model_type the installed mlx-lm implements, read from its own models/ tree.
+
+    A model type is either a single module (models/<type>.py) or a package directory
+    (models/<type>/__init__.py) — both count.
+    """
     if "__types__" not in _cache:
         rc, out = _run(
             "import pathlib, mlx_lm.models as m\n"
             "d = pathlib.Path(m.__file__).parent\n"
-            "names = sorted(p.name for p in d.iterdir() if p.is_dir() and (p / '__init__.py').exists())\n"
-            "print(' '.join(names))"
+            "names = sorted(p.name[:-3] for p in d.glob('*.py') if p.name != '__init__.py')\n"
+            "names += sorted(p.name for p in d.iterdir() if p.is_dir() and (p / '__init__.py').exists())\n"
+            "print(' '.join(sorted(set(names))))"
         )
         _cache["__types__"] = out.split("\n")[-1] if rc == 0 else ""
     return _cache["__types__"].split()
@@ -73,7 +117,10 @@ def engine_model_types() -> list[str]:
 def remapping() -> dict:
     if "__remap__" not in _cache:
         rc, out = _run(
-            "import json\nfrom mlx_lm.models import MODEL_REMAPPING as R\nprint(json.dumps(R))"
+            "import json\n"
+            "try:\n from mlx_lm.utils import MODEL_REMAPPING as R\n"
+            "except Exception:\n from mlx_lm.models import MODEL_REMAPPING as R\n"
+            "print(json.dumps(R))"
         )
         _cache["__remap__"] = out.split("\n")[-1] if rc == 0 else "{}"
     try:
@@ -326,9 +373,10 @@ def cmd_support(pattern: str = "") -> int:
 def cmd_check() -> int:
     mlx_v, lml_v, dev = versions()
     print(f"interpreter : {PY}")
-    print(f"overlay     : {PYLIB}")
+    print(f"engine      : omarchy-mlx venv {os.path.dirname(os.path.dirname(PY))}")
     print(f"mlx {mlx_v} | mlx-lm {lml_v} | device {dev}")
-    print(f"icd         : {ICD or '(none — macOS/Metal)'}")
+    print(f"icd         : {ICD or '(auto — system Vulkan ICD, omarchy-mlx picks it)'}")
+    print(f"presets     : {presets_path()}")
     rc, probe = _run(
         "import mlx.core as mx\n"
         "a=mx.random.normal((256,256),dtype=mx.float16); mx.eval(a@a)\n"
@@ -336,11 +384,58 @@ def cmd_check() -> int:
     )
     print(f"gpu         : {'gpu compute ok' if rc == 0 else probe.splitlines()[-1] if probe else 'FAILED'}")
     bad = 0
-    for t in [t for t in (os.environ.get("MLX_REQUIRED_TYPES") or "qwen4_exp").split(",") if t]:
+    for t in [t for t in (os.environ.get("MLX_REQUIRED_TYPES") or "qwen4_moe,qwen4_exp").split(",") if t]:
         pkg, sup = model_type_supported(t)
         print(f"required    : {t} -> {pkg} {'ok' if sup == 'yes' else 'MISSING'}")
         bad += sup != "yes"
+    for t in ("qwen3_5", "qwen3_5_moe", "qwen3", "gemma4", "glm4_moe", "inkling2_loop"):
+        pkg, sup = model_type_supported(t)
+        print(f"recent      : {t} -> {pkg} {'ok' if sup == 'yes' else 'MISSING'}")
     return 1 if bad else 0
+
+
+def preset_dir(row: dict) -> Path:
+    return MLX_MODELS / row["id"]
+
+
+def cmd_presets(pattern: str = "", as_json: bool = False) -> int:
+    rows = load_presets()
+    if pattern:
+        pat = pattern.lower()
+        rows = [r for r in rows if pat in r["id"].lower() or pat in str(r.get("family", "")).lower()]
+    if not rows:
+        print(f"no MLX presets at {presets_path()} (run apply.sh or setup-mlx-server.sh)")
+        return 1
+    if as_json:
+        out = []
+        for r in rows:
+            d = preset_dir(r)
+            st, note = shard_state(d) if d.exists() else ("ABSENT", "")
+            out.append({**r, "path": str(d), "state": st, "note": note})
+        print(json.dumps(out, indent=1))
+        return 0
+    mlx_v, lml_v, dev = versions()
+    print(f"MLX presets — {presets_path()}  |  mlx {mlx_v}  mlx-lm {lml_v}  {dev}")
+    print(f"{'STATE':<12} {'ID':<30} {'FAMILY':<8} {'MODEL_TYPE':<22} {'ENGINE':<10} {'QUANT':<16} {'SIZE':>8} {'CTX':>9}  NOTE")
+    ready = 0
+    for r in rows:
+        d = preset_dir(r)
+        st, note = shard_state(d) if d.exists() else ("ABSENT", "not fetched")
+        if st == "READY":
+            ready += 1
+        mt = str(r.get("model_type") or "?")
+        eng = str(r.get("engine") or "mlx-lm")
+        if eng == "mlx-lm":
+            _pkg, sup = model_type_supported(mt)
+            eng_disp = "mlx-lm" if sup == "yes" else "MISSING"
+        else:
+            eng_disp = eng.split(":", 1)[0]
+        ctx = r.get("context") or 0
+        size_on = dir_size(d) if d.exists() else 0
+        print(f"{st:<12} {r['id']:<30} {str(r.get('family','-')):<8} {mt:<22} {eng_disp:<10} "
+              f"{str(r.get('quant','-')):<16} {r.get('size_gb',0):>6.1f}GB {ctx:>9}  {note or r.get('notes','')}")
+    print(f"\n{len(rows)} preset(s); {ready} READY under {MLX_MODELS} — fetch with: fetch-mlx.sh --only <group|id>")
+    return 0
 
 
 def pick(rows: list[dict]) -> str | None:
@@ -403,7 +498,9 @@ def main() -> int:
     ap.add_argument("--list", action="store_true", help="table of every model under MODELS_DIR")
     ap.add_argument("--json", action="store_true", help="with --list: machine-readable")
     ap.add_argument("--support", nargs="?", const="", metavar="PATTERN", help="model types this mlx-lm implements")
-    ap.add_argument("--check", action="store_true", help="engine, overlay, GPU and required model types")
+    ap.add_argument("--presets", nargs="?", const="", metavar="PATTERN",
+                    help="the curated MLX presets (mlx/model-presets.json) and which are READY on disk")
+    ap.add_argument("--check", action="store_true", help="engine, GPU and required model types")
     ap.add_argument("--host", default=os.environ.get("MLX_SERVER_HOST", "127.0.0.1"))
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--ctx", type=int, default=None,
@@ -421,10 +518,22 @@ def main() -> int:
         return cmd_list(args.json)
     if args.support is not None:
         return cmd_support(args.support)
+    if args.presets is not None:
+        return cmd_presets(args.presets, args.json)
     if args.check:
         return cmd_check()
 
     model = args.model
+    preset_row = None
+    if model and not Path(model).exists() and "/" not in model:
+        preset_row = preset_by_id(model)
+        if preset_row is not None:
+            eng = str(preset_row.get("engine") or "mlx-lm")
+            if eng != "mlx-lm":
+                print(f"preset {model} uses omarchy-mlx's {eng} backend — serve it with:\n"
+                      f"  mlx-omarchy-serve serve {MLX_MODELS / model}   (or the catalog id)", file=sys.stderr)
+                return 2
+            model = str(preset_dir(preset_row))
     if not model:
         model = pick(discover())
         if not model:

@@ -49,7 +49,7 @@ CONFIG_DIR=$HOME/.local/share/strata/install
 TUNING_DIR=$HOME/.config/strata/presets    # `strata presets` store: one <id>.json per tuned preset
 BIN_DIR=$HOME/bin
 MODELS_DIR=$HOME/models
-DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-swift.sh fetch-ornith.sh fetch-nemochonk.sh fetch-selfforge.sh fetch-dsv41.sh fetch-glimmer.sh fetch-hy4.sh fetch-ling32.sh"
+DOWNLOADS="DOWNLOAD-COMMANDS.md fetch-all.sh fetch-mlx.sh fetch-qwen4.sh fetch-inkling.sh fetch-flashnext.sh fetch-swift.sh fetch-ornith.sh fetch-nemochonk.sh fetch-selfforge.sh fetch-dsv41.sh fetch-glimmer.sh fetch-hy4.sh fetch-ling32.sh"
 DEFAULT_MODEL=qwen4-35b-a3b-ud-iq3_xxs   # only used when /v1/models is unreachable
 
 # ── what the server will accept on this host ─────────────────────────────────
@@ -280,6 +280,18 @@ copy "$ROOT/scripts/mlx_server.py" "$BIN_DIR"
 for d in $DOWNLOADS; do
   copy "$ROOT/models/$d" "$MODELS_DIR"
 done
+# curated MLX presets: fetch-mlx.sh and mlx-server both read ~/models/mlx-presets.json
+if [ "$DRY" = 1 ]; then
+  echo "would write: $ROOT/mlx/model-presets.json -> $MODELS_DIR/mlx-presets.json"
+else
+  mkdir -p "$MODELS_DIR"
+  if [ -f "$MODELS_DIR/mlx-presets.json" ]; then
+    echo "backup: $MODELS_DIR/mlx-presets.json.bak-$STAMP"
+    cp -p "$MODELS_DIR/mlx-presets.json" "$MODELS_DIR/mlx-presets.json.bak-$STAMP"
+  fi
+  cp -p "$ROOT/mlx/model-presets.json" "$MODELS_DIR/mlx-presets.json"
+  echo "install: $ROOT/mlx/model-presets.json -> $MODELS_DIR/mlx-presets.json"
+fi
 
 # The alias layer is deliberately FOUR entries -- `strata` (131072), `strata-256k`
 # (262144), `strata-512k` (524288) and `strata-1m` (1048576) -- and all four name the model the server is

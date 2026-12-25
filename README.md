@@ -98,18 +98,95 @@ scripts/
   strata-serve                          the non-TUI picker: lists the builds in ~/models at all four
                                         contexts, writes the picked model's run config (and its launch
                                         preset), serves it
-  setup-mlx-server.sh                   installs the MLX lane: mlx-lm from git main over the packaged
-                                        Vulkan MLX (--no-deps --target), probes the GPU and qwen4_exp,
-                                        and writes the `mlx-server` launcher to ~/.local/bin
+  setup-mlx-server.sh                   installs the omarchy-mlx engine (upstream release: mlx +
+                                        mlx-omarchy-serve over Mesa Borealis/Aurora Vulkan) into
+                                        ~/.local/share/mlx-omarchy, adds the vendored Qwen4 model packages
+                                        (qwen4_exp/qwen4_moe — the release installer skips them), retires
+                                        the stale [omarchy] omarchy-mlx pacman packages, and writes the
+                                        mlx-server picker shim pinned to that venv
+  mlx_server.py                         the mlx-server logic: --list (all packs), --presets (curated
+                                        mlx/model-presets.json with READY/ABSENT), --support, --check,
+                                        picker, and serve via mlx_lm server
+mlx/
+  model-presets.json                    62 curated MLX presets for omarchy-mlx: Qwen4-35B-A3B (all quants),
+                                        Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi, LFM2.5,
+                                        Ministral 3, Inkling 2, Bonsai, Laya — with repo, pinned revision,
+                                        model_type, quant, size, context, engine (mlx-lm / module:*) and groups
 models/
   DOWNLOAD-COMMANDS.md                  the download plan for ~/models: layout, sources, pinned revisions
-  fetch-all.sh  fetch-qwen4.sh          the resumable downloads; --check reports what is missing
-  fetch-inkling.sh  fetch-flashnext.sh  fetch-swift.sh  fetch-ornith.sh  fetch-nemochonk.sh
+  fetch-all.sh  fetch-mlx.sh            the resumable downloads; --check reports what is missing
+                                        (fetch-mlx.sh = the MLX lane: ~/models/mlx/<preset>)
+  fetch-qwen4.sh  fetch-inkling.sh  fetch-flashnext.sh  fetch-swift.sh  fetch-ornith.sh  fetch-nemochonk.sh
   fetch-dsv41.sh  fetch-glimmer.sh  fetch-hy4.sh  fetch-ling32.sh
   fetch-selfforge.sh                    joshuaswarren/SelfForge-35B: 3 GGUF quants + 2 MLX packs (140 GB)
 ```
 
-## The other lane — SelfForge-35B on llama.cpp and MLX
+## The other lanes — omarchy-mlx (Apple GPU / Vulkan) and SelfForge-35B
+
+Two engines besides Strata run Qwen4 and the newer MLX models on this machine: **omarchy-mlx**
+(the Apple-GPU inference server over Mesa Borealis/Aurora Vulkan, `mlx-omarchy-serve`) and
+**llama.cpp** for the GGUF quants. They are separate lanes — Strata can serve neither MLX packs nor
+GGUF without its own setup, and the MLX server cannot load GGUF.
+
+### omarchy-mlx — the default local server on Apple Silicon Linux
+
+```sh
+./scripts/setup-mlx-server.sh --check     # what is installed / what would change
+./scripts/setup-mlx-server.sh             # install omarchy-mlx v0.7.58 + vendored Qwen4 packages + mlx-server
+mlx-omarchy-info                          # GPU: Apple M5 Pro, Mesa Borealis, ICD aurora_icd
+mlx-omarchy-serve catalog list            # the upstream curated catalog with memory verdicts
+mlx-omarchy-serve recommend               # what fits this SoC
+mlx-server --presets                      # 62 repo presets: READY/ABSENT under ~/models/mlx, engine support
+mlx-server --support qwen4                # model_types the installed mlx-lm implements
+./models/fetch-mlx.sh --check             # the MLX download plan (Qwen4, Qwen3.8/3.5, Gemma 4, …)
+./models/fetch-mlx.sh --only qwen4        # fetch a group (or an id); resumable, revision-diffed
+mlx-omarchy-serve serve mlx-community/Qwen4-35B-A3B-oQ4e-mtp --port 8090   # memory-admission server
+mlx-server qwen4-35b-a3b-oq4e-mtp         # the repo picker's route to the same pack (mlx_lm server)
+```
+
+`setup-mlx-server.sh` pins the upstream release (default `v0.7.58`, `OMARCHY_MLX_VERSION=vX` or
+`latest`), installs it under `~/.local/share/mlx-omarchy` with launchers in `~/.local/bin`, then
+adds the **vendored Qwen4 model packages** (`qwen4_exp`, `qwen4_moe`) that the release installer
+skips — without them Qwen4-35B-A3B (`qwen4_moe`) and SelfForge-35B MLX (`qwen4_exp`) fail with
+`Model type qwen4_moe not supported`. It retires the older `[omarchy]` pacman packages
+(`omarchy-mlx`/`omarchy-mlx-vulkan` 0.7.40-5): their private Honeykrisp ICD predates M5/Aurora and
+enumerates no GPU on an M5 Pro. `--keep-package` leaves them installed; `--no-vendor` skips the
+Qwen4 packages.
+
+`mlx-server` is the MLX counterpart of `strata-serve`: `--list` reads every pack under `~/models`
+(MLX + GGUF, state/arch/quant/size/support), `--presets` reads `mlx/model-presets.json` (id, family,
+model_type, engine, quant, size, context, state on disk), `--support` asks the installed mlx-lm
+which `model_type`s it implements, `--check` does a real GPU matmul and required-type import, and
+`--presets`/`--list` never start anything. Serving is `mlx-server <preset|dir|hf-repo>` (through
+`mlx_lm server`) or `mlx-omarchy-serve serve <target>` (admission-checked, memory-budgeted; the
+module-backend presets `laya-mlx` and `bonsai-2-27b-mlx-2bit` need this path).
+
+**The 62 MLX presets** (`mlx/model-presets.json`, fetched to `~/models/mlx/<id>/`):
+
+| family | presets |
+|---|---|
+| Qwen4 | Qwen4-35B-A3B — oQ4e/oQ3e/oQ5e/oQ6e/oQ8e+MTP, 3/4/6/8-bit, text-only variants (24–62 GB) |
+| Qwen3.8 | Qwen3.8-27B 4/8-bit, bf16, mxfp4, nvfp4, mxfp8; 35B-A3B Distill bf16 + oQ8 (15–72 GB) |
+| Qwen3.5 | Qwen3.5-9B/4B/2B/0.8B, 27B-4bit, 35B-A3B 4/8-bit, 122B-A10B 4-bit (0.7–70 GB) |
+| Qwen3 | Qwen3-4B-Instruct-2507 4-bit |
+| Gemma 4 | E2B/E4B/26B-A4B/31B 4-bit |
+| GLM-4.7 | Flash 4/8-bit/bf16/mxfp4, REAP-50 mixed + mxfp4, GLM-4.7 4-bit |
+| MiniMax / Kimi | M2.7 4/6-bit, M2.1 4-bit, M2.5 3-bit; K2.5, K2.7-Code 4-bit / DQ3_K_M (huge) |
+| LFM2.5 / Ministral 3 | LFM2.5-24B-A2B/8B-A1B/2.6B/1.2B; Ministral 3 14B-Instruct/Reasoning, 8B, 3B |
+| Inkling 2 | Mini oQ4e/oQ3e/oQ2.5e+MTP, Small oQ4e (huge) |
+| Bonsai / Laya | Ternary-Bonsai-2-27B 2-bit, Laya decisions — module backends of mlx-omarchy-serve |
+
+`fetch-mlx.sh` resolves the current HF head per repo (pinned revision in the preset is the fallback),
+skips the `huge` (>100 GB) packs unless you name them (`--only huge`, `--only all,huge`), and is wired
+into `fetch-all.sh` as `--only mlx` (plus the default run; `MLX_ONLY=qwen4` narrows it). The GGUF
+builds of the same families stay in their own fetch scripts (`fetch-qwen4.sh`, `fetch-inkling.sh`,
+`fetch-selfforge.sh`, …) for the Strata / llama.cpp lanes.
+
+Catalog entries without a serve backend in this build are not in the presets: DeepSeek-V4.1-Flash
+(`deepseek_v41`), Hy4.1-flash (`hy_v4_flash`), MiniMax-M3.1-Flash (`minimax_m3_vl`) and Gemma-4-12B
+(`gemma4_unified`).
+
+### SelfForge-35B on llama.cpp and MLX
 
 `Qwen/Qwen4-35B-A3B` is a 56.4B-total / ~3B-active MoE (`qwen4exp`: 256 experts, 8 per token, 30 of 40 layers
 linear-attention, untied 248K vocab). Two engines run it here without Strata, and this repo carries the parts
@@ -119,10 +196,11 @@ for both:
 ./models/fetch-selfforge.sh --check       # 10 files, 139.9 GB: iq2_xs iq2_s q4_k_m + mlx-3bit mlx-4bit
 ./models/fetch-selfforge.sh               # resumable, revision-diffed, size-verified
 
-./scripts/setup-mlx-server.sh             # mlx-lm from git main over the packaged Vulkan MLX + mlx-server
-mlx-server --check                        # overlay, GPU device, and the model types that must import
+./scripts/setup-mlx-server.sh             # omarchy-mlx engine (Vulkan) + vendored Qwen4 packages + mlx-server
+mlx-server --check                        # venv, GPU device, and the model types that must import
+mlx-server --presets                      # curated preset list with READY/ABSENT under ~/models
 mlx-server --list                         # menu of ~/models: state, arch, mlx-lm support, quant, size
-mlx-server --support                      # every model_type THIS mlx-lm implements (126 packages)
+mlx-server --support                      # every model_type THIS mlx-lm implements
 mlx-server                                # picker (fzf → gum → number) and serve the pick
 mlx-server ~/models/selfforge/selfforge-35b-mlx-3bit --port 8090
 ```
@@ -181,10 +259,11 @@ Ultra on Metal — the lane a Mac gets.
 | MLX 3-bit 24.7 GB | mlx-lm **git main** (PyPI's release has no `qwen4_exp`) | 36 GB Mac |
 | MLX 4-bit 31.8 GB | same | 48 GB+ |
 
-The MLX overlay is deliberate: `setup-mlx-server.sh` never installs `mlx` (the packaged `omarchy-mac-ml` build
-is the only one that can see this GPU) and only adds the model implementations the packaged `mlx-lm` release
-lacks, via `pip install --no-deps --target ~/.local/share/mlx-server/pylib`. On macOS the script builds a
-private venv with stock `mlx` instead and skips the Vulkan ICD.
+The MLX lane is the omarchy-mlx engine installed by `setup-mlx-server.sh`: the upstream release under
+`~/.local/share/mlx-omarchy` (its `mlx` is the Apple-GPU Vulkan build; the system `vulkan-aurora` ICD is
+used, no private ICD is installed), plus the vendored `qwen4_exp`/`qwen4_moe` modules the release
+installer skips. Older notes below measured an overlay build on the packaged `omarchy-mac-ml` venv; the
+Qwen4 result is what the vendored packages now give every install (`qwen4_moe` -> `qwen4_exp`).
 
 Both lanes keep the same layout contract as every other family here: a folder per build, shared files once in
 `<family>/<build>/shared/`, nothing renamed (the loader names are symlinks), and `--check` before anything is

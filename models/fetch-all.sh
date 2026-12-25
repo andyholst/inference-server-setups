@@ -12,6 +12,10 @@
 #   Muse-Glimmer-1.5-30B ~/models/glimmer/          (flat: 23 build GGUFs + shared dflash + mmprojs)
 #   Hy4-Flash ~/models/hy4-flash/                   (flat: SQ-64, SQ-96, SQ-128 + Engram-Q8 + Vision)
 #   Ling-3.2-Air ~/models/ling-3.2-air/             (flat: SQ-96 + Vision + MTP)
+#   MLX lane      ~/models/mlx/<preset>/            (omarchy-mlx / Apple GPU Vulkan packs — see
+#                                                    mlx/model-presets.json + fetch-mlx.sh: Qwen4-35B-A3B,
+#                                                    Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi,
+#                                                    LFM2.5, Ministral 3, Inkling 2, Bonsai, Laya)
 #
 #   SCOPE: Qwen4-35B-A3B, Inkling-2-Mini, Unsloth's UD-IQ1_M + UD-Q2_0 (v3.1) of
 #   Qwen3.8-Flash-Next, the Swift 1.5 fine-tune of the same model (IQ2_XS,
@@ -65,6 +69,9 @@
 #   ./fetch-all.sh --only glimmer   only Muse-Glimmer-1.5-30B (23 builds, Kujirachan CHiPS included)
 #   ./fetch-all.sh --only hy4       only Tencent Hy4-Flash (SQ-64/96/128 + Engram-Q8 + Vision)
 #   ./fetch-all.sh --only ling      only inclusionAI Ling-3.2-Air (SQ-96 + Vision + MTP)
+#   ./fetch-all.sh --only mlx       only the MLX lane (fetch-mlx.sh — omarchy-mlx Apple-GPU packs:
+#                       Qwen4-35B-A3B, Qwen3.8, Qwen3.5, Gemma 4, GLM-4.7, MiniMax, Kimi, LFM2.5,
+#                       Ministral 3, Inkling 2, Bonsai, Laya; MLX_ONLY=qwen4|small|huge|<id> narrows)
 #   FLASH_QUANTS=UD-Q2_0 ./fetch-all.sh --only flashnext    just that size
 #
 #   # keep a log of every run:
@@ -83,7 +90,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith|nemochonk|dsv41|glimmer|hy4|ling) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift, ornith, nemochonk, dsv41, glimmer, hy4 or ling" >&2; exit 2 ;; esac
+case $ONLY in ''|qwen4|strata|inkling|flashnext|swift|ornith|nemochonk|dsv41|glimmer|hy4|ling|mlx) ;; *) echo "--only must be qwen4, strata, inkling, flashnext, swift, ornith, nemochonk, dsv41, glimmer, hy4, ling or mlx" >&2; exit 2 ;; esac
 
 ROOT=${MODELS_DIR:-$HOME/models}
 STATE=$ROOT/.revisions
@@ -936,6 +943,15 @@ run_dsv41()  { dsv41; }
 run_glimmer() { glimmer; }
 run_hy4()    { hy4; }
 run_ling()   { ling32; }
+run_mlx()    { # the omarchy-mlx (Apple GPU / Vulkan) lane: fetch-mlx.sh reads ~/models/mlx-presets.json
+  local f=$ROOT/fetch-mlx.sh
+  if [ ! -f "$f" ]; then warn "fetch-mlx.sh not in $ROOT — run scripts/apply.sh"; FAIL=$((FAIL+1)); FAILED+=("mlx"); return; fi
+  local args=()
+  [ "$MODE" = check ] && args+=(--check)
+  [ "$FORCE" = 1 ] && args+=(--force)
+  [ -n "${MLX_ONLY:-}" ] && args+=(--only "$MLX_ONLY")
+  MODELS_DIR="$ROOT" sh "$f" ${args[@]+"${args[@]}"} || { FAIL=$((FAIL+1)); FAILED+=("mlx"); }
+}
 
 note ""
 case $ONLY in
@@ -950,7 +966,8 @@ case $ONLY in
   glimmer) run_glimmer ;;
   hy4)     run_hy4 ;;
   ling)    run_ling ;;
-  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith; note ""; run_nemochonk; note ""; run_dsv41; note ""; run_glimmer; note ""; run_hy4; note ""; run_ling ;;
+  mlx)     run_mlx ;;
+  *)       run_qwen4; note ""; run_strata; note ""; run_ink; note ""; run_fn; note ""; run_swift; note ""; run_ornith; note ""; run_nemochonk; note ""; run_dsv41; note ""; run_glimmer; note ""; run_hy4; note ""; run_ling; note ""; run_mlx ;;
 esac
 
 # ── verify: sizes vs the resolved revision + every symlink resolves ──────────
