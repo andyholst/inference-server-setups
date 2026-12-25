@@ -12,16 +12,20 @@ this file with it. The curated MLX presets live in mlx/model-presets.json (insta
     mlx-server --support [PATTERN]   the model_types the installed mlx-lm implements (from its own tree)
     mlx-server --check               engine/venv versions, GPU device, model types that must import
     mlx-server --params [TARGET]     print the default serve parameter list (128K context) + command and exit
-    mlx-server                       picker (fzf, then gum, then a number) and serve the pick; asks for the
-                                     context (128K default) and with --edit lets you change every parameter
+    mlx-server                       picker (fzf, then gum, then a number) and serve the pick; from a
+                                     terminal a strata-launch-style screen shows the default parameters —
+                                     Enter serves the defaults (128K), or choose "change context" /
+                                     "edit all parameters" (context, prefill step, weights, prompt cache,
+                                     host, port); MLX_PICKER=fzf|gum|plain selects the menu backend
     mlx-server <preset|dir|hf-repo> [--ctx 128k|256k|512k|1m] [--edit] [flags]
                                      serve that model through the omarchy-mlx admission server (fallback:
                                      mlx_lm server); every other flag goes to the server
 
 The default serve parameter list is 128K context: --context 131072 --prefill-step-size 128
 --prompt-cache-size 0 --host 127.0.0.1 --port 8090 plus --weights-gib from the preset/pack. From a
-terminal the context menu opens (Enter keeps 128K); --ctx/--context changes it directly, --edit
-walks every parameter, --params prints the list and command.
+terminal the launch menu opens (Enter serves the defaults); --ctx/--context sets the context directly
+without a menu, --edit walks every parameter, --params prints the list and command, --no-prompt skips
+the menu (scripts get the defaults).
 
 Support is decided by the engine, not by a list in a README: the model_type in a pack's config.json is
 resolved through mlx-lm's own MODEL_REMAPPING and then the module is imported. A pack whose module is
@@ -151,57 +155,127 @@ def format_params(model: str, ctx: int, prefill: int, weights_gib: float | None,
     ])
 
 
-def pick_context(default: int = DEFAULT_CTX) -> int:
-    """Interactive context menu (fzf -> gum -> numbered), Enter keeps the 128K default."""
-    opts = list(CTX_TIERS) + [(32768, "32K"), (65536, "64K")]
-    opts = sorted(set(opts), key=lambda x: x[0])
-    labels = [f"{lab:<6} {n:>8} tokens{'  (default)' if n == default else ''}" for n, lab in opts]
-    default_idx = [n for n, _ in opts].index(default) if default in [n for n, _ in opts] else 0
-    if shutil.which("fzf"):
-        p = subprocess.run(["fzf", "--prompt=MLX context> ", "--height=40%", "--header=Enter keeps the 128K default"],
+def _menu(title: str, labels: list[str], default: int = 0) -> int | None:
+    """fzf -> gum -> numbered menu. Returns the chosen index, or None on cancel."""
+    picker = os.environ.get("MLX_PICKER") or "auto"
+
+    def enabled(name: str) -> bool:
+        return picker == name or (picker == "auto" and shutil.which(name) is not None)
+
+    if enabled("fzf"):
+        p = subprocess.run(["fzf", f"--prompt={title}> ", "--height=45%", "--no-sort"],
                            input="\n".join(labels), text=True, capture_output=True)
         if p.returncode != 0 or not p.stdout.strip():
-            return default
-        return opts[labels.index(p.stdout.strip())][0]
-    if shutil.which("gum"):
-        p = subprocess.run(["gum", "choose", "--header", "MLX context (default 128K)"] + labels,
-                           text=True, capture_output=True)
-        if p.returncode != 0 or not p.stdout.strip():
-            return default
-        return opts[labels.index(p.stdout.strip())][0]
-    print("Select context (number, empty = 128K default):")
+            return None
+        try:
+            return labels.index(p.stdout.strip())
+        except ValueError:
+            return None
+    if enabled("gum"):
+        p = subprocess.run(["gum", "choose", "--header", title] + labels, text=True, capture_output=True)
+        if p.returncode != 0 or not p.stdout.strip() or p.stdout.strip() not in labels:
+            return None
+        return labels.index(p.stdout.strip())
+    print(title)
     for i, lab in enumerate(labels, 1):
         print(f"  {i:2d}) {lab}")
     try:
-        raw = input(f"context [{ctx_label(default)}]> ").strip()
+        raw = input(f"choice [{default + 1}]> ").strip()
     except (EOFError, KeyboardInterrupt):
-        return default
+        return None
     if not raw:
         return default
-    try:
-        return parse_ctx(raw)
-    except argparse.ArgumentTypeError:
-        return opts[int(raw) - 1][0] if raw.isdigit() and 1 <= int(raw) <= len(opts) else default
+    if raw.isdigit() and 1 <= int(raw) <= len(labels):
+        return int(raw) - 1
+    return None
+
+
+def pick_context(default: int = DEFAULT_CTX) -> int | None:
+    """Interactive context menu (fzf -> gum -> numbered): Enter keeps the default (128K)."""
+    opts = sorted(set(list(CTX_TIERS) + [(32768, "32K"), (65536, "64K")]), key=lambda x: x[0])
+    ordered = [(default, ctx_label(default))] + [(n, lab) for n, lab in opts if n != default]
+    labels = [f"{lab:<6} {n:>8} tokens{'  (default)' if n == default else ''}" for n, lab in ordered]
+    labels.append("custom value… (type tokens, e.g. 98304 or 96k)")
+    sel = _menu("MLX context — Enter keeps the default", labels, 0)
+    if sel is None:
+        return None
+    if sel == len(labels) - 1:
+        try:
+            raw = input("context (tokens or e.g. 96k/128k/1m)> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return None
+        if not raw:
+            return default
+        try:
+            return parse_ctx(raw)
+        except argparse.ArgumentTypeError as exc:
+            print(str(exc), file=sys.stderr)
+            return None
+    return ordered[sel][0]
 
 
 def edit_params(ctx: int, prefill: int, weights_gib: float | None, host: str, port: int,
-                prompt_cache: int) -> tuple[int, int, float | None, str, int, int]:
-    """Interactive edit of the serve parameter list; Enter keeps each default."""
+                prompt_cache: int) -> tuple | None:
+    """Interactive edit of the whole serve parameter list; Enter keeps each default."""
     def ask(label, default):
         try:
             raw = input(f"{label} [{default}]: ").strip()
         except (EOFError, KeyboardInterrupt):
-            return default
+            return None
         return raw or default
 
-    ctx = pick_context(ctx)
-    prefill = int(ask("prefill step (tokens per chunk)", prefill))
+    global_ctx = pick_context(ctx)
+    if global_ctx is None:
+        return None
+    ctx = global_ctx
+    prefill_raw = ask("prefill step (tokens per chunk)", prefill)
     wraw = ask("weights (GiB)", f"{weights_gib:.2f}" if weights_gib is not None else "auto")
-    weights_gib = None if wraw == "auto" else float(wraw)
-    prompt_cache = int(ask("prompt cache entries", prompt_cache))
-    host = ask("host", host)
-    port = int(ask("port", port))
-    return ctx, prefill, weights_gib, host, port, prompt_cache
+    pc_raw = ask("prompt cache entries", prompt_cache)
+    host_raw = ask("host", host)
+    port_raw = ask("port", port)
+    if None in (prefill_raw, wraw, pc_raw, host_raw, port_raw):
+        return None
+    try:
+        return (ctx, int(prefill_raw), None if str(wraw) == "auto" else float(wraw),
+                str(host_raw), int(port_raw), int(pc_raw))
+    except ValueError as exc:
+        print(f"bad value: {exc}", file=sys.stderr)
+        return None
+
+
+def interactive_launch(target: str, ctx: int, prefill: int, weights_gib: float | None,
+                       host: str, port: int, prompt_cache: int) -> tuple | None:
+    """Strata-launch style flow: show the parameter list, Enter accepts the defaults (128K),
+    'change context' / 'edit all parameters' adjust them, then launch."""
+    while True:
+        ctxlab = ctx_label(ctx)
+        wglab = f"{weights_gib:.2f} GiB" if weights_gib is not None else "auto"
+        labels = [
+            f"▶  launch with defaults — context {ctxlab}, prefill {prefill}, weights {wglab}, "
+            f"cache {prompt_cache}, {host}:{port}",
+            "change context… (32K/64K/128K/256K/512K/1M/custom)",
+            "edit all parameters… (context, prefill, weights, prompt cache, host, port)",
+            "print the command and quit",
+            "cancel",
+        ]
+        print(format_params(target, ctx, prefill, weights_gib, host, port, prompt_cache), file=sys.stderr)
+        sel = _menu("MLX launch — Enter = defaults", labels, 0)
+        if sel is None or sel == 4:
+            return None
+        if sel == 0:
+            return (ctx, prefill, weights_gib, host, port, prompt_cache)
+        if sel == 1:
+            new_ctx = pick_context(ctx)
+            if new_ctx is not None:
+                ctx = new_ctx
+            continue
+        if sel == 2:
+            edited = edit_params(ctx, prefill, weights_gib, host, port, prompt_cache)
+            if edited is not None:
+                ctx, prefill, weights_gib, host, port, prompt_cache = edited
+            continue
+        if sel == 3:
+            return None
 
 
 def presets_path() -> Path:
@@ -704,13 +778,14 @@ def main() -> int:
         print(__doc__)
         print("serve parameters (defaults, 128K):")
         print("  --ctx 128k           context window; 128k | 256k | 512k | 1m or tokens (interactive menu by default)")
-        print(f"  --prefill-step-size {DEFAULT_PREFILL_STEP}   tokens per prefill chunk")
+        print("  --prefill-step-size 128   tokens per prefill chunk")
         print("  --weights-gib       checkpoint size for the omarchy-mlx budget (auto from preset/pack)")
         print("  --prompt-cache-size 0   mlx-lm prompt cache entries")
         print("  --host 127.0.0.1 --port 8090")
         print("  --params            print this parameter list + the exact command and exit")
         print("  --edit              edit context/prefill/weights/prompt-cache/host/port interactively before launch")
-        print("  --no-prompt         skip the interactive context menu")
+        print("  --no-prompt         skip the interactive launch screen (scripts get the defaults)")
+        print("  interactive screen  Enter serves the defaults; change context; edit all parameters (MLX_PICKER=fzf|gum|plain)")
         return 0
     if args.list:
         return cmd_list(args.json)
@@ -796,14 +871,21 @@ def main() -> int:
                   f"  fix: setup-mlx-server.sh --force", file=sys.stderr)
             return 2
 
-    # interactive context + parameter editing (terminal only; scripts get the 128K default)
+    # interactive launch (terminal only; scripts get the defaults: 128K context, prefill 128, ...)
     if sys.stdin.isatty() and not args.no_prompt:
-        if args.ctx is None or args.edit:
-            ctx = pick_context(ctx)
+        wg0 = weights_gib_for(Path(model) if Path(model).exists() else None, preset_row, args.weights_gib)
         if args.edit:
-            wg0 = weights_gib_for(Path(model) if Path(model).exists() else None, preset_row, args.weights_gib)
-            ctx, args.prefill_step_size, args.weights_gib, args.host, args.port, args.prompt_cache_size = edit_params(
-                ctx, args.prefill_step_size, wg0, args.host, args.port, args.prompt_cache_size)
+            edited = edit_params(ctx, args.prefill_step_size, wg0, args.host, args.port,
+                                 args.prompt_cache_size)
+        elif args.ctx is None:
+            edited = interactive_launch(model, ctx, args.prefill_step_size, wg0, args.host,
+                                        args.port, args.prompt_cache_size)
+        else:
+            edited = (ctx, args.prefill_step_size, wg0, args.host, args.port, args.prompt_cache_size)
+        if edited is None:
+            print("cancelled", file=sys.stderr)
+            return 1
+        ctx, args.prefill_step_size, args.weights_gib, args.host, args.port, args.prompt_cache_size = edited
 
     if Path(model).exists() and win and ctx > win:
         print(f"refusing to serve: --ctx {ctx} exceeds this pack's window ({win})", file=sys.stderr)

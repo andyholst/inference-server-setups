@@ -147,9 +147,12 @@ mlx-server qwen4-35b-a3b-3bit-text        # 128K default; context menu (128k/256
 
 `mlx-server` defaults to a **128K** serve parameter list (`--context 131072 --prefill-step-size 128
 --prompt-cache-size 0 --host 127.0.0.1 --port 8090`, plus `--weights-gib` from the preset/pack) and
-serves through omarchy-mlx's admission server; from a terminal it opens a context menu where Enter keeps
-128K, `--ctx 256k|512k|1m` changes it directly, `--edit` walks every parameter, and
-`mlx-server --params` prints the list and command to edit by hand.
+serves through omarchy-mlx's admission server. From a terminal it opens a strata-launch-style screen
+showing that parameter list: Enter serves the defaults (128K), or choose **change context** (32K/64K/128K/
+256K/512K/1M/custom) or **edit all parameters** (context, prefill step, weights, prompt cache, host,
+port); `MLX_PICKER=fzf|gum|plain` picks the menu backend. `--ctx 256k|512k|1m` skips the menu, `--edit`
+goes straight to the editor, `--params` prints the list and command to edit by hand, and `--no-prompt`
+keeps scripts on the defaults.
 
 `apply.sh --hermes-mlx` wires the MLX lane into Hermes with four providers and four aliases — `mlx`
 (131072), `mlx-256k` (262144), `mlx-512k` (524288), `mlx-1m` (1048576) — on distinct base_url spellings
