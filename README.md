@@ -145,7 +145,7 @@ mlx-omarchy-serve serve mlx-community/Qwen4-35B-A3B-oQ4e-mtp --port 8090   # mem
 mlx-server qwen4-35b-a3b-3bit-text        # 128K default; context menu (128k/256k/512k/1m), --edit, --ctx
 ```
 
-`mlx-server` defaults to a **128K** serve parameter list (`--context 131072 --prefill-step-size 128
+`mlx-server` defaults to a **128K** serve parameter list (`--context 131072 --prefill-step-size 32
 --prompt-cache-size 0 --host 127.0.0.1 --port 8090`, plus `--weights-gib` from the preset/pack) and
 serves through omarchy-mlx's admission server. From a terminal it opens a strata-launch-style screen
 showing that parameter list: Enter serves the defaults (128K), or choose **change context** (32K/64K/128K/
@@ -162,7 +162,11 @@ keeps scripts on the defaults.
 `latest`), installs it under `~/.local/share/mlx-omarchy` with launchers in `~/.local/bin`, then
 adds the **vendored Qwen4 model packages** (`qwen4_exp`, `qwen4_moe`) that the release installer
 skips — without them Qwen4-35B-A3B (`qwen4_moe`) and SelfForge-35B MLX (`qwen4_exp`) fail with
-`Model type qwen4_moe not supported`. It retires the older `[omarchy]` pacman packages
+`Model type qwen4_moe not supported`. It also applies a small idempotent patch to
+`mlx_omarchy_serve/__main__.py` that infers `kv_bytes_per_token` from a local pack's `config.json`
+(full-attention layers × 2 × KV heads × head_dim × 2 bytes) for packs outside its catalog — without
+it omarchy-mlx refuses every `--context` above 4096 for a local Qwen4 directory ("KV-per-token
+unknown"). It retires the older `[omarchy]` pacman packages
 (`omarchy-mlx`/`omarchy-mlx-vulkan` 0.7.40-5): their private Honeykrisp ICD predates M5/Aurora and
 enumerates no GPU on an M5 Pro. `--keep-package` leaves them installed; `--no-vendor` skips the
 Qwen4 packages.

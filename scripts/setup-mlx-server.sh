@@ -204,6 +204,76 @@ if [ "$VENDOR" = 1 ]; then
 fi
 [ -n "${vstate:-}" ] || vstate=$(vendor_state)
 
+# ── 4b. KV facts for off-catalog local packs (Qwen4-35B etc.) ───────────────
+# omarchy-mlx budgets a local directory with kv_bytes_per_token=None and refuses any
+# --context above 4096 ("KV-per-token unknown"). Qwen4-35B-A3B is not in its catalog,
+# so infer KV bytes/token from the local config.json (full-attention layers only, K and
+# V, fp16/bf16) and hand it to the budget. Idempotent; marked in the patched file.
+KVPATCH_PY="$(mktemp)"
+cat > "$KVPATCH_PY" <<'PY'
+import os, sys
+from pathlib import Path
+home = Path(os.environ.get("MLX_HOME") or os.path.expanduser("~/.local/share/mlx-omarchy"))
+p = home / "mlx_omarchy_serve" / "__main__.py"
+if not p.is_file():
+    print("no mlx_omarchy_serve/__main__.py"); sys.exit(0)
+s = p.read_text()
+MARK = "# mlx-setup-kv-facts"
+HELPER = '''
+# mlx-setup-kv-facts: infer KV bytes/token for local checkpoints that are not in the catalog
+def _local_kv_bytes_per_token(model_dir):
+    """Full-attention K+V bytes per token from a local config.json (fp16/bf16), or None."""
+    try:
+        cfg = json.loads((Path(model_dir) / "config.json").read_text())
+    except Exception:
+        return None
+    tc = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
+    layers = tc.get("layer_types") or []
+    if layers:
+        n_full = sum(1 for t in layers if str(t) == "full_attention")
+    else:
+        n_full = int(tc.get("num_hidden_layers") or 0)
+    kv_heads = tc.get("num_key_value_heads") or tc.get("num_attention_heads")
+    head_dim = tc.get("head_dim")
+    if not head_dim:
+        hidden, heads = tc.get("hidden_size"), tc.get("num_attention_heads")
+        if hidden and heads:
+            head_dim = int(hidden) // int(heads)
+    if not (n_full and kv_heads and head_dim):
+        return None
+    return int(n_full) * 2 * int(kv_heads) * int(head_dim) * 2
+'''
+if MARK not in s:
+    anchor = "def hf_cache_dir(*, create: bool = True) -> Path:"
+    if anchor not in s:
+        print("anchor not found upstream changed, not patched"); sys.exit(1)
+    s = s.replace(anchor, HELPER + "\n\n" + anchor, 1)
+old_local = 'memory = {"weights_bytes": weights_override, "kv_bytes_per_token": None, "peak_estimate_bytes": None}\n    elif resolved.entry is not None:'
+new_local = ('memory = {"weights_bytes": weights_override,\n'
+             '                  "kv_bytes_per_token": _local_kv_bytes_per_token(resolved.local_path),\n'
+             '                  "peak_estimate_bytes": None}\n    elif resolved.entry is not None:')
+if old_local in s:
+    s = s.replace(old_local, new_local, 1)
+elif MARK not in s:
+    print("local memory line not found, not patched"); sys.exit(1)
+p.write_text(s)
+print("patched" if MARK in s else "not patched")
+PY
+if [ "$MODE" = check ]; then
+  if grep -q '# mlx-setup-kv-facts' "$MLX_HOME/mlx_omarchy_serve/__main__.py" 2>/dev/null; then
+    NOTE "kv facts : off-catalog local KV inference patch present"
+  else
+    NOTE "kv facts : offline local KV patch missing (context > 4096 refused for local packs; run without --check)"
+  fi
+elif [ -x "$PY" ]; then
+  NOTE "--- off-catalog KV facts (local packs beyond 4096 ctx)"
+  kvout=$(MLX_HOME="$MLX_HOME" "$PY" "$KVPATCH_PY" 2>&1) || true
+  NOTE "    off-catalog KV: $kvout"
+  printf '%s\n' "$kvout" | grep -q '^patched$' || [ "$kvout" = "no mlx_omarchy_serve/__main__.py" ] || \
+    WARN "could not apply the off-catalog KV patch ($kvout)"
+fi
+rm -f "$KVPATCH_PY"
+
 # ── 5. GPU + model-type verification (real work, not --help) ─────────────────
 if [ -x "$PY" ]; then
   NOTE "--- GPU + model support"

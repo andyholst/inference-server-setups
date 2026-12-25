@@ -286,6 +286,11 @@ What lands where:
 - `~/.local/share/mlx-omarchy/scripts/vendor/mlx_lm_qwen4_exp/models/{qwen4_exp,qwen4_moe}` — the
   vendored Qwen4 model packages the release installer skips; without them Qwen4-35B-A3B (`qwen4_moe`)
   and SelfForge-35B MLX (`qwen4_exp`) fail with `Model type qwen4_moe not supported`
+- `~/.local/share/mlx-omarchy/mlx_omarchy_serve/__main__.py` — patched in place (marker
+  `# mlx-setup-kv-facts`) to infer `kv_bytes_per_token` from a local pack's `config.json`
+  (full-attention layers, fp16 K+V) so off-catalog local directories such as Qwen4-35B can be
+  admitted above 4096 context; without the patch omarchy-mlx refuses any `--context > 4096`
+  with "KV-per-token unknown"
 - `~/.local/bin/mlx-server` (+ `~/bin/mlx-server`) — the shim for `scripts/mlx_server.py`, pinned to
   the omarchy-mlx venv, default port 8090, `MLX_SERVER_PRESETS` at the installed preset list
 - `~/.local/share/mlx-server/{mlx_server.py,model-presets.json}` — the picker logic + curated presets

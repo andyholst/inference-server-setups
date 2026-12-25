@@ -21,7 +21,7 @@ this file with it. The curated MLX presets live in mlx/model-presets.json (insta
                                      serve that model through the omarchy-mlx admission server (fallback:
                                      mlx_lm server); every other flag goes to the server
 
-The default serve parameter list is 128K context: --context 131072 --prefill-step-size 128
+The default serve parameter list is 128K context: --context 131072 --prefill-step-size 32
 --prompt-cache-size 0 --host 127.0.0.1 --port 8090 plus --weights-gib from the preset/pack. From a
 terminal the launch menu opens (Enter serves the defaults); --ctx/--context sets the context directly
 without a menu, --edit walks every parameter, --params prints the list and command, --no-prompt skips
@@ -49,7 +49,7 @@ DEFAULT_PORT = int(os.environ.get("MLX_SERVER_PORT") or 8090)
 MLX_MODELS = MODELS / "mlx"
 CTX_TIERS = [(131072, "128K"), (262144, "256K"), (524288, "512K"), (1048576, "1M")]
 DEFAULT_CTX = int(os.environ.get("MLX_CONTEXT") or 131072)       # 128K, the default parameter list
-DEFAULT_PREFILL_STEP = int(os.environ.get("MLX_PREFILL_STEP_SIZE") or 128)
+DEFAULT_PREFILL_STEP = int(os.environ.get("MLX_PREFILL_STEP_SIZE") or 32)
 
 
 def parse_ctx(value) -> int:
@@ -778,7 +778,7 @@ def main() -> int:
         print(__doc__)
         print("serve parameters (defaults, 128K):")
         print("  --ctx 128k           context window; 128k | 256k | 512k | 1m or tokens (interactive menu by default)")
-        print("  --prefill-step-size 128   tokens per prefill chunk")
+        print("  --prefill-step-size 32   tokens per prefill chunk")
         print("  --weights-gib       checkpoint size for the omarchy-mlx budget (auto from preset/pack)")
         print("  --prompt-cache-size 0   mlx-lm prompt cache entries")
         print("  --host 127.0.0.1 --port 8090")
@@ -871,7 +871,7 @@ def main() -> int:
                   f"  fix: setup-mlx-server.sh --force", file=sys.stderr)
             return 2
 
-    # interactive launch (terminal only; scripts get the defaults: 128K context, prefill 128, ...)
+    # interactive launch (terminal only; scripts get the defaults: 128K context, prefill 32, ...)
     if sys.stdin.isatty() and not args.no_prompt:
         wg0 = weights_gib_for(Path(model) if Path(model).exists() else None, preset_row, args.weights_gib)
         if args.edit:
