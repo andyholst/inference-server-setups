@@ -3,7 +3,7 @@
 #
 #   ./scripts/apply.sh --dry-run          show what would change, change nothing
 #   ./scripts/apply.sh                    copy the launch presets, the model run configs,
-#                                         strata-serve + setup-mlx-server.sh into ~/bin and the
+#                                         strata-serve + polystrata-serve + setup-mlx-server.sh into ~/bin and the
 #                                         download scripts (fetch-all.sh, fetch-qwen4.sh,
 #                                         fetch-inkling.sh, fetch-flashnext.sh, fetch-selfforge.sh)
 #                                         + DOWNLOAD-COMMANDS.md into ~/models
@@ -275,6 +275,8 @@ fi
 
 # the picker/service wrapper and the download scripts that fill ~/models
 copy "$ROOT/scripts/strata-serve" "$BIN_DIR"
+copy "$ROOT/scripts/polystrata-serve" "$BIN_DIR"
+copy "$ROOT/scripts/polystrata_serve.py" "$BIN_DIR"
 copy "$ROOT/scripts/setup-mlx-server.sh" "$BIN_DIR"
 copy "$ROOT/scripts/mlx_server.py" "$BIN_DIR"
 for d in $DOWNLOADS; do
@@ -692,6 +694,9 @@ fi
 cat <<'NEXT'
 
 Next:
+  polystrata-serve --list --json  # PolyStrata's supported families/models (set POLYSTRATA_SOURCE_DIR)
+  polystrata-serve --installed --json # existing PolyStrata and Strata run configs
+  polystrata-serve --family FAMILY --model SIZE --context N --dry-run --json
   strata-serve                    # pick a model from ~/models, set up its run config, strata serve it
   strata-serve --list             # what is in ~/models: ready, downloading, partial, config written
   strata-serve -n gsq-rco-iq2_s   # print the two commands for one model, run neither

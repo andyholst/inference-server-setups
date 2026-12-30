@@ -1,0 +1,18 @@
+#!/bin/sh
+# PolyStrata model picker and launcher.  The model catalog comes from the
+# simplexai-labs/PolyStrata checkout; existing Strata run configs are listed
+# separately.  --list, --installed, --family, --model and --dry-run are read-only.
+# --install and --serve are explicit actions; --dry-run never runs either.
+set -eu
+
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+POLYSTRATA_SOURCE_DIR=${POLYSTRATA_SOURCE_DIR:-}
+POLYSTRATA_INSTALL_DIR=${POLYSTRATA_INSTALL_DIR:-$HOME/.local/share/polystrata/current}
+STRATA_INSTALL_DIR=${STRATA_INSTALL_DIR:-$HOME/.local/share/strata/install}
+MODELS_DIR=${MODELS_DIR:-$HOME/models}
+POLYSTRATA=${POLYSTRATA:-polystrata}
+export POLYSTRATA_SOURCE_DIR POLYSTRATA_INSTALL_DIR STRATA_INSTALL_DIR MODELS_DIR POLYSTRATA
+export PYTHONDONTWRITEBYTECODE=1
+
+exec python3 "$HERE/polystrata_serve.py" "$@"
+

@@ -8,6 +8,7 @@ form of what is below.
 |---|---|---|
 | `scripts/apply.sh` | run from the repo | puts presets, run configs, the wrapper and the fetch scripts where the engine and Hermes look |
 | `scripts/strata-serve` | `~/bin/strata-serve` | lists the builds in `~/models`, writes a run config, serves it |
+| `scripts/polystrata-serve` + `scripts/polystrata_serve.py` | `~/bin/` | lists PolyStrata's supported catalog, reuses local GGUFs, and prepares or starts a selected model |
 | `models/fetch-all.sh` | `~/models/fetch-all.sh` | resumable download/update of the whole set, revision-diffed |
 | `models/fetch-mlx.sh` | `~/models/fetch-mlx.sh` | the omarchy-mlx (Apple GPU / Vulkan) lane: 81 curated MLX presets into `~/models/mlx/` |
 | `models/fetch-qwen4.sh` | `~/models/fetch-qwen4.sh` | Qwen4-35B-A3B quants + the `.strata` tiers, pinned revisions |
@@ -42,7 +43,7 @@ What it writes, and from where:
 | `strata/launch-presets/*.json` | `~/.config/strata/launch-presets/` |
 | `strata/model-configs/*.json` | `~/.local/share/strata/install/` |
 | `strata/tuning-presets/*.json` | `~/.config/strata/presets/<32-hex id>.json` (validated `strata.preset/1`) |
-| `scripts/strata-serve` | `~/bin/` |
+| `scripts/strata-serve`, `scripts/polystrata-serve`, `scripts/polystrata_serve.py` | `~/bin/` |
 | `models/DOWNLOAD-COMMANDS.md`, `fetch-all.sh`, `fetch-mlx.sh`, `fetch-qwen4.sh`, `fetch-inkling.sh`, `fetch-flashnext.sh`, `fetch-swift.sh`, `fetch-ornith.sh`, `fetch-nemochonk.sh`, `fetch-dsv41.sh`, `fetch-glimmer.sh`, `fetch-hy4.sh`, `fetch-ling32.sh` | `~/models/` |
 | `mlx/model-presets.json` | `~/models/mlx-presets.json` (also installed to `~/.local/share/mlx-server/model-presets.json` by `setup-mlx-server.sh`) |
 
@@ -51,6 +52,30 @@ older backups; it re-seals the Qwen4 anti-repetition block into every Qwen4 run 
 `docs/loop-guards.md`); with `--hermes` it re-reads `/v1/models` and warns when a home's `model.default` is not the
 id the server is serving (offline: the repo default is used and the top-level default is left untouched). It does
 not start, stop or download anything.
+
+---
+
+## polystrata-serve
+
+```sh
+polystrata-serve --list --json
+polystrata-serve --installed --json
+polystrata-serve --family FAMILY --json
+polystrata-serve --family FAMILY --model SIZE --context N --dry-run --json
+polystrata-serve --family FAMILY --model MODEL --context N --install --json
+polystrata-serve --family FAMILY --model MODEL --context N --serve
+```
+
+`POLYSTRATA_SOURCE_DIR` must point to a checkout of `https://github.com/simplexai-labs/PolyStrata`; its
+`terminal/setup.py` is the source of the supported family/model/context catalog. `POLYSTRATA_INSTALL_DIR`
+(default `~/.local/share/polystrata/current`), `STRATA_INSTALL_DIR`, and `MODELS_DIR` locate the existing run
+configs and GGUFs. `--custom-gguf FILE_OR_FOLDER` reuses an existing model without downloading it. If no unique
+local GGUF matches, installation/serve requires `--custom-gguf` or an explicit `--allow-download`.
+
+The selection JSON includes the family, model, context options, default presets, local files, and the exact
+`setup.sh` commands. `--dry-run` prints those commands and changes nothing. `--install` adds `--no-start`;
+`--serve` is the explicit server-starting action. Existing Strata run configs are shown as `strata-only`; they
+are not silently treated as PolyStrata installations.
 
 ---
 
